@@ -12,7 +12,9 @@ export default {
 
 <style scoped>
   .centered {
+    flex: 1 1 100%;
     width: 100%;
+    min-width: 0;
     display: flex;
     flex-direction: row;
     justify-content: center;
