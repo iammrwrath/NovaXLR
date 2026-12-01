@@ -12,11 +12,12 @@ export default {
 
 <style scoped>
   .centered {
-    margin: auto;
-    width: fit-content;
-
+    width: 100%;
     display: flex;
     flex-direction: row;
-    gap: 15px;
+    justify-content: center;
+    align-items: stretch;
+    gap: 20px;
+    flex-wrap: wrap;
   }
 </style>
