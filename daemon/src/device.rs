@@ -61,6 +61,8 @@ pub struct Device<'a> {
 
     last_sample_error: Option<String>,
     tap_tempo: VecDeque<Instant>,
+    bleep_action: goxlr_ipc::HardwareButtonAction,
+    fader_mute_actions: EnumMap<FaderName, goxlr_ipc::HardwareButtonAction>,
 }
 
 #[derive(Debug, Default, Copy, Clone)]
@@ -228,6 +230,8 @@ impl<'a> Device<'a> {
 
             last_sample_error: None,
             tap_tempo: VecDeque::with_capacity(4),
+            bleep_action: goxlr_ipc::HardwareButtonAction::Default,
+            fader_mute_actions: EnumMap::default(),
         };
 
         device.apply_profile(None).await?;
@@ -569,7 +573,27 @@ impl<'a> Device<'a> {
                 self.handle_cough_mute(true, false, false, false).await?;
             }
             Buttons::Bleep => {
-                self.handle_swear_button(true).await?;
+                match self.bleep_action.clone() {
+                    goxlr_ipc::HardwareButtonAction::SoundboardSample(sample) => {
+                        let audio_file = AudioFile {
+                            file: sample.clone().into(),
+                            name: sample.clone(),
+                            gain: None,
+                            start_pct: None,
+                            stop_pct: None,
+                            fade_on_stop: None,
+                        };
+                        if let Err(e) = self
+                            .play_audio_file(SampleBank::A, SampleButtons::TopLeft, audio_file, false)
+                            .await
+                        {
+                            warn!("Failed to play remapped bleep sample {}: {}", sample, e);
+                        }
+                    }
+                    _ => {
+                        self.handle_swear_button(true).await?;
+                    }
+                }
             }
             Buttons::SamplerBottomLeft => {
                 self.handle_sample_button_down(SampleButtons::BottomLeft)
@@ -631,25 +655,33 @@ impl<'a> Device<'a> {
         match button {
             Buttons::Fader1Mute => {
                 if !state.hold_handled {
-                    self.handle_fader_mute(FaderName::A, false).await?;
+                    if !self.handle_remapped_fader_mute(FaderName::A).await? {
+                        self.handle_fader_mute(FaderName::A, false).await?;
+                    }
                     return Ok(());
                 }
             }
             Buttons::Fader2Mute => {
                 if !state.hold_handled {
-                    self.handle_fader_mute(FaderName::B, false).await?;
+                    if !self.handle_remapped_fader_mute(FaderName::B).await? {
+                        self.handle_fader_mute(FaderName::B, false).await?;
+                    }
                     return Ok(());
                 }
             }
             Buttons::Fader3Mute => {
                 if !state.hold_handled {
-                    self.handle_fader_mute(FaderName::C, false).await?;
+                    if !self.handle_remapped_fader_mute(FaderName::C).await? {
+                        self.handle_fader_mute(FaderName::C, false).await?;
+                    }
                     return Ok(());
                 }
             }
             Buttons::Fader4Mute => {
                 if !state.hold_handled {
-                    self.handle_fader_mute(FaderName::D, false).await?;
+                    if !self.handle_remapped_fader_mute(FaderName::D).await? {
+                        self.handle_fader_mute(FaderName::D, false).await?;
+                    }
                     return Ok(());
                 }
             }
@@ -658,7 +690,9 @@ impl<'a> Device<'a> {
                     .await?;
             }
             Buttons::Bleep => {
-                self.handle_swear_button(false).await?;
+                if matches!(self.bleep_action, goxlr_ipc::HardwareButtonAction::Default) {
+                    self.handle_swear_button(false).await?;
+                }
             }
             Buttons::EffectSelect1 => {
                 if self.profile.get_active_effect_bank() != EffectBankPresets::Preset1 {
@@ -3054,8 +3088,53 @@ impl<'a> Device<'a> {
                 // Make sure to switch Headphones from A to B if needed.
                 self.load_submix_settings(false).await?;
             }
+            GoXLRCommand::SetBleepButtonAction(action) => {
+                self.bleep_action = action;
+            }
+            GoXLRCommand::SetFaderMuteAction(fader, action) => {
+                self.fader_mute_actions[fader] = action;
+            }
         }
         Ok(())
+    }
+
+    async fn handle_remapped_fader_mute(&mut self, fader: FaderName) -> Result<bool> {
+        let action = self.fader_mute_actions[fader].clone();
+        match action {
+            goxlr_ipc::HardwareButtonAction::VoiceFxPreset(preset) => {
+                let fx_enabled = self.profile.is_fx_enabled();
+                if fx_enabled {
+                    self.set_effects(false).await?;
+                } else {
+                    let presets_directory = self.settings.get_presets_directory().await;
+                    let current_bank = self.profile.get_active_effect_bank();
+                    self.profile.load_preset(preset, vec![&presets_directory])?;
+                    self.load_effect_bank(current_bank).await?;
+                    self.set_effects(true).await?;
+                }
+                self.update_button_states()?;
+                Ok(true)
+            }
+            goxlr_ipc::HardwareButtonAction::VoiceFxPool(pool) => {
+                if pool.is_empty() {
+                    return Ok(false);
+                }
+                let idx = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .subsec_nanos() as usize
+                    % pool.len();
+                let chosen = pool[idx].clone();
+                let presets_directory = self.settings.get_presets_directory().await;
+                let current_bank = self.profile.get_active_effect_bank();
+                self.profile.load_preset(chosen, vec![&presets_directory])?;
+                self.load_effect_bank(current_bank).await?;
+                self.set_effects(true).await?;
+                self.update_button_states()?;
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
     }
 
     pub async fn handle_firmware_message(&mut self, message: FirmwareMessages) {

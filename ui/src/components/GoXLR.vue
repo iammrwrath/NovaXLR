@@ -28,6 +28,7 @@
             <CenteredContainer>
               <Faders ref="faders" @on-fader-channel-change="onFaderChannelChange"/>
               <Cough/>
+              <ButtonMappings/>
             </CenteredContainer>
           </ContentContainer>
         </Tab>
@@ -131,6 +132,7 @@ import Mic from "@/components/sections/Mic.vue";
 import DeviceSelector from "@/components/sections/DeviceSelector.vue";
 import {store} from "@/store";
 import Cough from "@/components/sections/Cough.vue";
+import ButtonMappings from "@/components/sections/ButtonMappings.vue";
 import {runWebsocket, websocket} from "@/util/sockets";
 import SystemComponent from "@/components/sections/System.vue";
 import FileTabs from "@/components/sections/files/FileTabs.vue";
@@ -165,6 +167,7 @@ export default {
     FileTabs,
     SystemComponent,
     Cough,
+    ButtonMappings,
     DeviceSelector,
     Routing,
     Tab,

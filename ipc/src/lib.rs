@@ -53,6 +53,15 @@ pub struct WebsocketResponse {
     pub data: DaemonResponse,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq, Default)]
+pub enum HardwareButtonAction {
+    #[default]
+    Default,
+    SoundboardSample(String),
+    VoiceFxPreset(String),
+    VoiceFxPool(Vec<String>),
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
 pub enum ColourWay {
     Black,
@@ -328,4 +337,8 @@ pub enum GoXLRCommand {
 
     // Mix Monitoring
     SetMonitorMix(OutputDevice),
+
+    // Hardware Button Remapping (GoXLR Mini / Pro)
+    SetBleepButtonAction(HardwareButtonAction),
+    SetFaderMuteAction(FaderName, HardwareButtonAction),
 }
