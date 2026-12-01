@@ -79,8 +79,10 @@ export default {
   display: flex;
   flex-direction: column;
   align-items: center;
+  flex: 1 1 auto;
+  box-sizing: border-box;
 
-  padding: 10px v-bind(sidePadding) 14px;
+  padding: 12px v-bind(sidePadding) 16px;
 
   background: rgba(22, 27, 39, 0.75);
   border: 1px solid rgba(255, 255, 255, 0.07);
@@ -116,10 +118,12 @@ export default {
 .content {
   display: flex;
   flex-direction: row;
-  gap: 6px;
+  gap: 8px;
+  justify-content: space-evenly;
+  align-items: center;
 
   height: fit-content;
-  width: fit-content;
+  width: 100%;
 }
 
 .right {

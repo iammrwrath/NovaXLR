@@ -496,15 +496,15 @@ export default {
   align-items: stretch;
   margin-bottom: 6px;
   width: 100%;
-  height: clamp(220px, 34vh, 320px);
-  min-height: 200px;
+  height: clamp(200px, 28vh, 270px);
+  min-height: 190px;
   flex-shrink: 0;
   box-sizing: border-box;
 }
 
 .top-profiles {
-  flex: 0 0 clamp(320px, 28vw, 440px);
-  max-width: 440px;
+  flex: 1 1 420px;
+  max-width: 560px;
   display: flex;
   flex-direction: column;
   min-height: 0;
