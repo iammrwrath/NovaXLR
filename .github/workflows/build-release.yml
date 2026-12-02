@@ -1,5 +1,11 @@
 name: Create Release Build
-on: [ workflow_dispatch, workflow_call ]
+on:
+  push:
+    branches: [ main ]
+    tags:
+      - 'v*'
+  workflow_dispatch:
+  workflow_call:
 jobs:
   get_version:
     name: "Version"
@@ -46,6 +52,20 @@ jobs:
 
       - name: "Install Rust"
         uses: dtolnay/rust-toolchain@stable
+
+      - name: "Setup Node.js"
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: "Build UI Web Content"
+        shell: pwsh
+        run: |
+          Push-Location goxlr-utility/ui
+          npm ci
+          npm run build
+          Pop-Location
+          Copy-Item -Recurse -Force goxlr-utility/ui/dist/* goxlr-utility/daemon/web-content/
 
       - name: "Loading Cache"
         uses: Swatinem/rust-cache@v2
@@ -253,3 +273,25 @@ jobs:
         uses: geekyeggo/delete-artifact@v5.1.0
         with:
           name: macos-artifact-aarch64-apple-darwin
+
+  publish_release:
+    name: "Publish GitHub Release"
+    needs: [ get_version, build_windows, build_linux, package_macos ]
+    if: always() && needs.build_windows.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: "Download Build Artifacts"
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: "Create GitHub Release"
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.get_version.outputs.version }}
+          name: NovaXLR v${{ needs.get_version.outputs.version }}
+          generate_release_notes: true
+          files: release-assets/*

@@ -1,5 +1,6 @@
 import { reactive } from "vue";
 import { applyOperation } from "fast-json-patch";
+import { getBaseHTTPAddress } from "@/util/sockets";
 
 
 export const store = reactive({
@@ -40,6 +41,10 @@ export const store = reactive({
         downloadUrl: "",
         error: null,
         modalOpenTrigger: 0,
+        installing: false,
+        installStatus: "idle",
+        installProgress: 0,
+        installError: null,
     },
 
     onConnected(func) {
@@ -247,10 +252,12 @@ export const store = reactive({
                     this.appUpdate.releaseNotes = latest.body || "";
                     this.appUpdate.releaseUrl = latest.html_url || "https://github.com/iammrwrath/NovaXLR/releases";
 
-                    // Find Windows installer asset (.exe)
+                    // Find Windows installer asset (.exe), preferring non-arm64 first
                     let downloadUrl = "";
                     if (Array.isArray(latest.assets)) {
-                        const exeAsset = latest.assets.find(a => a.name && a.name.endsWith('.exe'));
+                        const exeAsset =
+                            latest.assets.find(a => a.name && a.name.endsWith('.exe') && !a.name.toLowerCase().includes('arm64')) ||
+                            latest.assets.find(a => a.name && a.name.endsWith('.exe'));
                         if (exeAsset && exeAsset.browser_download_url) {
                             downloadUrl = exeAsset.browser_download_url;
                         }
@@ -270,6 +277,60 @@ export const store = reactive({
             this.appUpdate.error = err.message || "Failed to check for updates";
         } finally {
             this.appUpdate.checking = false;
+        }
+    },
+
+    async installAppUpdate() {
+        if (this.appUpdate.installing || !this.appUpdate.downloadUrl) {
+            return;
+        }
+
+        this.appUpdate.installing = true;
+        this.appUpdate.installStatus = "downloading";
+        this.appUpdate.installProgress = 0;
+        this.appUpdate.installError = null;
+
+        const baseUrl = getBaseHTTPAddress();
+        try {
+            const res = await fetch(`${baseUrl}api/app-update/install`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ download_url: this.appUpdate.downloadUrl }),
+            });
+            if (!res.ok) {
+                const msg = await res.text();
+                throw new Error(msg || `HTTP ${res.status}`);
+            }
+
+            while (true) {
+                await new Promise(resolve => setTimeout(resolve, 300));
+                const statusRes = await fetch(`${baseUrl}api/app-update/status`);
+                if (!statusRes.ok) {
+                    throw new Error(`Status check failed: HTTP ${statusRes.status}`);
+                }
+                const data = await statusRes.json();
+                this.appUpdate.installStatus = data.status || "downloading";
+                this.appUpdate.installProgress = data.progress || 0;
+
+                if (data.status === "installing") {
+                    this.appUpdate.installProgress = 100;
+                    this.appUpdate.installing = false;
+                    break;
+                }
+                if (data.status === "error") {
+                    this.appUpdate.installError = data.error || "Update failed";
+                    this.appUpdate.installing = false;
+                    break;
+                }
+                if (data.status !== "downloading") {
+                    this.appUpdate.installing = false;
+                    break;
+                }
+            }
+        } catch (err) {
+            this.appUpdate.installStatus = "error";
+            this.appUpdate.installError = err.message || "Update failed";
+            this.appUpdate.installing = false;
         }
     },
 

@@ -70,15 +70,29 @@
           </div>
         </div>
 
+        <!-- Install Progress / Status -->
+        <div v-if="store.appUpdate.installStatus === 'downloading' || store.appUpdate.installStatus === 'installing'" class="install-progress-section">
+          <div class="progress-header">
+            <span v-if="store.appUpdate.installStatus === 'downloading'">Downloading installer...</span>
+            <span v-else>Launching installer...</span>
+            <span>{{ store.appUpdate.installProgress }}%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" :style="{ width: store.appUpdate.installProgress + '%' }"></div>
+          </div>
+        </div>
+
+        <div v-if="store.appUpdate.installError" class="install-error-banner">
+          {{ store.appUpdate.installError }}
+        </div>
+
         <div class="action-buttons-row">
-          <button class="action-btn primary download-btn" @click="downloadUpdate">
+          <button class="action-btn primary download-btn" :disabled="store.appUpdate.installing" @click="downloadUpdate">
             <font-awesome-icon icon="fa-solid fa-download" />
-            <span>{{ $t('message.system.appUpdate.downloadNow') }}</span>
+            <span v-if="store.appUpdate.installing">Downloading ({{ store.appUpdate.installProgress }}%)...</span>
+            <span v-else>{{ $t('message.system.appUpdate.downloadNow') }}</span>
           </button>
-          <button class="action-btn secondary" @click="openGithub">
-            <span>{{ $t('message.system.appUpdate.viewOnGithub') }}</span>
-          </button>
-          <button class="action-btn tertiary" @click="checkForUpdates" title="Re-check">
+          <button class="action-btn tertiary" :disabled="store.appUpdate.installing" @click="checkForUpdates" title="Re-check">
             <font-awesome-icon icon="fa-solid fa-arrows-rotate" />
           </button>
         </div>
@@ -97,9 +111,6 @@
           <button class="action-btn secondary" @click="checkForUpdates">
             <font-awesome-icon icon="fa-solid fa-arrows-rotate" />
             <span>{{ $t('message.system.appUpdate.checkNow') }}</span>
-          </button>
-          <button class="action-btn tertiary" @click="openGithub">
-            <span>{{ $t('message.system.appUpdate.viewOnGithub') }}</span>
           </button>
         </div>
       </div>
@@ -146,25 +157,7 @@ export default {
     },
 
     downloadUpdate() {
-      const url = store.appUpdate.downloadUrl || store.appUpdate.releaseUrl || "https://github.com/iammrwrath/NovaXLR/releases";
-      if (typeof window !== "undefined") {
-        if (window.__TAURI__ && window.__TAURI__.opener) {
-          window.__TAURI__.opener.openUrl(url);
-        } else {
-          window.open(url, "_blank");
-        }
-      }
-    },
-
-    openGithub() {
-      const url = store.appUpdate.releaseUrl || "https://github.com/iammrwrath/NovaXLR/releases";
-      if (typeof window !== "undefined") {
-        if (window.__TAURI__ && window.__TAURI__.opener) {
-          window.__TAURI__.opener.openUrl(url);
-        } else {
-          window.open(url, "_blank");
-        }
-      }
+      store.installAppUpdate();
     }
   },
 
@@ -446,6 +439,49 @@ export default {
   color: #94a3b8;
   border: 1px solid rgba(255, 255, 255, 0.08);
   padding: 9px 12px;
+}
+
+.action-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.install-progress-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.progress-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: #cbd5e1;
+  font-weight: 600;
+}
+
+.progress-track {
+  width: 100%;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #38bdf8 0%, #0284c7 100%);
+  transition: width 0.2s ease;
+}
+
+.install-error-banner {
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: #fca5a5;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.82rem;
 }
 
 .action-btn.tertiary:hover {

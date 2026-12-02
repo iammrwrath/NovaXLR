@@ -20,6 +20,7 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::Write;
 use std::path::{Component, PathBuf};
+use std::sync::Arc;
 use std::{env, fs};
 use tokio::sync::broadcast::Sender as BroadcastSender;
 use tokio::sync::oneshot::Sender;
@@ -45,6 +46,21 @@ struct AppData {
     file_paths: FilePaths,
 
     scribble_state: EnumMap<FaderName, ScribbleState>,
+    app_update: Arc<RwLock<AppUpdateProgress>>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+struct AppUpdateProgress {
+    status: String,
+    progress: u8,
+    downloaded_bytes: u64,
+    total_bytes: u64,
+    error: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct AppUpdateInstallRequest {
+    download_url: String,
 }
 
 #[derive(Debug, Default)]
@@ -66,6 +82,10 @@ pub async fn spawn_http_server(
         usb_tx: usb_tx.clone(),
         file_paths: file_paths.clone(),
         scribble_state: EnumMap::default(),
+        app_update: Arc::new(RwLock::new(AppUpdateProgress {
+            status: "idle".to_string(),
+            ..Default::default()
+        })),
     }));
 
     let server = HttpServer::new(move || {
@@ -87,6 +107,8 @@ pub async fn spawn_http_server(
             .service(get_scribble)
             .service(get_path)
             .service(upload_firmware)
+            .service(get_app_update_status)
+            .service(install_app_update)
             .default_service(web::to(default))
     })
     .bind((settings.bind_address.clone(), settings.port));
@@ -521,6 +543,111 @@ async fn upload_firmware(
     match result {
         Ok(_) => HttpResponse::Ok().body(serde_json::to_string(&DaemonResponse::Ok).unwrap()),
         Err(e) => HttpResponse::InternalServerError().body(format!("Error Occurred: {e}")),
+    }
+}
+
+#[get("/api/app-update/status")]
+async fn get_app_update_status(app_data: Data<RwLock<AppData>>) -> HttpResponse {
+    let progress_lock = app_data.read().await.app_update.clone();
+    let state = progress_lock.read().await.clone();
+    HttpResponse::Ok().json(state)
+}
+
+#[post("/api/app-update/install")]
+async fn install_app_update(
+    body: web::Json<AppUpdateInstallRequest>,
+    app_data: Data<RwLock<AppData>>,
+) -> HttpResponse {
+    let download_url = body.download_url.trim().to_string();
+    let allowed = download_url.starts_with("https://github.com/iammrwrath/NovaXLR/")
+        || download_url.starts_with("https://objects.githubusercontent.com/");
+    if !allowed {
+        return HttpResponse::BadRequest().body("Invalid update download URL");
+    }
+
+    let progress_lock = app_data.read().await.app_update.clone();
+    {
+        let mut state = progress_lock.write().await;
+        if state.status == "downloading" || state.status == "installing" {
+            return HttpResponse::Conflict().body("Update already in progress");
+        }
+        state.status = "downloading".to_string();
+        state.progress = 0;
+        state.downloaded_bytes = 0;
+        state.total_bytes = 0;
+        state.error = None;
+    }
+
+    tokio::spawn(async move {
+        if let Err(e) = perform_app_update(download_url, progress_lock.clone()).await {
+            error!("App update failed: {}", e);
+            let mut state = progress_lock.write().await;
+            state.status = "error".to_string();
+            state.error = Some(e.to_string());
+        }
+    });
+
+    HttpResponse::Ok().json(serde_json::json!({ "started": true }))
+}
+
+async fn perform_app_update(
+    download_url: String,
+    progress_lock: Arc<RwLock<AppUpdateProgress>>,
+) -> Result<()> {
+    let client = reqwest::Client::builder()
+        .user_agent("NovaXLR-Updater")
+        .build()?;
+    let response = client.get(&download_url).send().await?;
+    if !response.status().is_success() {
+        return Err(anyhow!(
+            "Download failed with HTTP {}",
+            response.status()
+        ));
+    }
+
+    let total_bytes = response.content_length().unwrap_or(0);
+    {
+        let mut state = progress_lock.write().await;
+        state.total_bytes = total_bytes;
+    }
+
+    let installer_path = env::temp_dir().join("NovaXLR-Update.exe");
+    let mut file = File::create(&installer_path)?;
+    let mut downloaded: u64 = 0;
+    let mut stream = response.bytes_stream();
+
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk?;
+        file.write_all(&chunk)?;
+        downloaded += chunk.len() as u64;
+
+        let mut state = progress_lock.write().await;
+        state.downloaded_bytes = downloaded;
+        if total_bytes > 0 {
+            state.progress = ((downloaded * 100) / total_bytes).min(100) as u8;
+        }
+    }
+
+    file.flush()?;
+    drop(file);
+
+    {
+        let mut state = progress_lock.write().await;
+        state.status = "installing".to_string();
+        state.progress = 100;
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        open::that(&installer_path)?;
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err(anyhow!(
+            "Direct installer execution is only supported on Windows"
+        ))
     }
 }
 
