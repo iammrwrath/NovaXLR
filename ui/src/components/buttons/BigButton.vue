@@ -74,11 +74,13 @@ button .iconTitle {
   color: #e2e8f0;
   font-family: inherit;
   font-weight: 600;
-  font-size: 0.9rem;
-  letter-spacing: 0.04em;
+  font-size: 0.82rem;
+  letter-spacing: 0.02em;
   text-align: center;
   white-space: nowrap;
-  padding: 0px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0px 6px;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
   transition: background-color 0.2s ease;
 }

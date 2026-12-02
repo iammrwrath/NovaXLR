@@ -215,7 +215,7 @@ export default {
   gap: 16px !important;
   width: auto;
   height: 320px;
-  align-items: stretch;
+  align-items: stretch !important;
   justify-content: center;
 }
 

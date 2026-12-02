@@ -28,10 +28,10 @@ export default {
     flex-direction: column;
     align-items: center;
 
-    height: auto;
-    max-height: 360px;
-    min-height: 220px;
-    flex: 0 0 auto;
+    height: 100%;
+    max-height: 100%;
+    min-height: 0;
+    flex: 0 1 auto;
     min-width: 200px;
     max-width: v-bind(maxWidth);
 
@@ -46,6 +46,7 @@ export default {
 .title {
     width: 100%;
     padding: 10px 0;
+    flex-shrink: 0;
 
     color: #e2e8f0;
     background: rgba(30, 36, 52, 0.85);

@@ -28,9 +28,11 @@ export default {
   flex-direction: column;
   flex-wrap: nowrap;
   gap: 8px;
+  flex: 1 1 auto;
+  min-height: 0;
 
-  margin-top: 8px;
-  margin-bottom: 8px;
+  margin-top: 4px;
+  margin-bottom: 4px;
 
   padding: 4px;
   box-sizing: border-box;
@@ -39,7 +41,7 @@ export default {
   max-height: v-bind(maxHeight);
 
   overflow-x: hidden;
-  overflow-y: scroll;
+  overflow-y: auto;
 }
 
 .scroll::-webkit-scrollbar {

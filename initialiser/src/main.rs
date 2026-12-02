@@ -14,6 +14,18 @@ pub const VID_GOXLR: u16 = 0x1220;
 pub const PID_GOXLR_MINI: u16 = 0x8fe4;
 pub const PID_GOXLR_FULL: u16 = 0x8fe0;
 
+#[cfg(target_os = "macos")]
+type XpcObject = *mut std::ffi::c_void;
+
+#[cfg(target_os = "macos")]
+unsafe extern "C" {
+    fn xpc_set_event_stream_handler(
+        stream: *const std::ffi::c_char,
+        targetq: *mut std::ffi::c_void,
+        handler: *mut std::ffi::c_void,
+    );
+}
+
 #[tokio::main]
 async fn main() -> Result<(), String> {
     println!("Beginning Run..");
@@ -38,7 +50,6 @@ async fn main() -> Result<(), String> {
         use std::ffi::CString;
         use std::ops::Deref;
         use tokio::sync::mpsc::channel;
-        use xpc_connection_sys::{xpc_object_t, xpc_set_event_stream_handler};
 
         println!("Beginning MacOS Handle..");
 
@@ -58,7 +69,7 @@ async fn main() -> Result<(), String> {
         let tx_clone = tx.clone();
 
         // Create the handler for the XPC Event Stream..
-        let handler = ConcreteBlock::new(move |_: xpc_object_t| {
+        let handler = ConcreteBlock::new(move |_: XpcObject| {
             // This should only ever execute, and be needed, once
             if tx_clone.capacity() > 0 {
                 // We don't actually care about the event received, just that we get one.

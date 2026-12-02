@@ -21,4 +21,3 @@ rusb = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block = "0.1.6"
-xpc-connection-sys = { git = "https://github.com/dfrankland/xpc-connection-rs.git" }

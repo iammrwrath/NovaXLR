@@ -501,7 +501,7 @@ export default {
             mixer: {
                 faders: {
                     title: "@:message.configuration.faders.title",
-                    channelTitle: "@:message.configuration.faders.channel",
+                    channelTitle: "@:message.configuration.faders.channelTitle",
                 },
 
                 fader: {

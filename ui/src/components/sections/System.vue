@@ -10,7 +10,6 @@
         <div class="sys-card"><AboutButton /><span class="sub">Version, credits and project information</span></div>
         <div class="sys-card"><LicenseButton /><span class="sub">Open-source licences and attributions</span></div>
         <div class="sys-card"><HelpButton /><span class="sub">Documentation and community support</span></div>
-        <div class="sys-card"><FirmwareUpdateButton /><span class="sub">Update your GoXLR firmware</span></div>
         <div v-if="store.getDeviceCount() > 1" class="sys-card"><SwitchDeviceButton /><span class="sub">Switch between connected devices</span></div>
       </div>
     </GroupContainer>
@@ -29,7 +28,6 @@ import ShutdownButton from "@/components/sections/system/modals/PowerButton.vue"
 import DeviceSettingsButton from "@/components/sections/system/modals/DeviceSettingsButton.vue";
 import SwitchDeviceButton from "@/components/sections/system/modals/SwitchDeviceButton.vue";
 import {store} from "@/store";
-import FirmwareUpdateButton from "@/components/sections/system/modals/FirmwareUpdateButton.vue";
 import AppUpdateButton from "@/components/sections/system/modals/AppUpdateButton.vue";
 
 export default {
@@ -41,7 +39,6 @@ export default {
   },
   components: {
     AppUpdateButton,
-    FirmwareUpdateButton,
     SwitchDeviceButton,
     DeviceSettingsButton,
     ShutdownButton,
@@ -70,10 +67,10 @@ export default {
 .buttons {
   display: flex;
   flex-direction: row;
-  gap: 14px;
+  gap: 16px;
   justify-content: center;
   align-items: stretch;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   padding: 8px 4px;
 }
 
@@ -83,9 +80,9 @@ export default {
   align-items: center;
   text-align: center;
   gap: 10px;
-  width: 130px;
+  width: 164px;
   flex-shrink: 0;
-  padding: 14px 10px;
+  padding: 12px;
   background: rgba(15, 20, 30, 0.7);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 12px;

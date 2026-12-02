@@ -129,14 +129,16 @@ export default {
 <style scoped>
 .mapping-grid {
   display: flex;
-  flex-direction: row;
-  gap: 16px;
-  width: 100%;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 10px;
+  width: 340px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .mapping-card {
-  flex: 1 1 280px;
+  flex: 0 0 auto;
   background: rgba(15, 20, 30, 0.7);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 10px;
@@ -183,6 +185,11 @@ export default {
   color: #cbd5e1;
 }
 
+.mapping-row label {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .dark-select {
   background: #0f172a;
   color: #f8fafc;
@@ -190,7 +197,9 @@ export default {
   border-radius: 6px;
   padding: 5px 8px;
   font-size: 0.82rem;
-  min-width: 170px;
+  flex: 1;
+  min-width: 150px;
+  max-width: 195px;
 }
 
 .pool-container {

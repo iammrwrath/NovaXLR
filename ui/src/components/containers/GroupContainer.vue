@@ -84,6 +84,7 @@ export default {
   max-height: 360px;
   min-width: 0;
   box-sizing: border-box;
+  overflow: hidden;
 
   padding: 12px v-bind(sidePadding) 16px;
 
@@ -101,6 +102,7 @@ export default {
   justify-content: space-between;
   width: 100%;
   margin-bottom: 8px;
+  flex-shrink: 0;
 }
 
 .header-spacer {
@@ -123,7 +125,7 @@ export default {
   flex-direction: row;
   gap: 12px;
   justify-content: space-evenly;
-  align-items: center;
+  align-items: stretch;
   flex: 1 1 auto;
 
   min-height: 0;

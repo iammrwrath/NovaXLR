@@ -84,8 +84,8 @@ export default {
       return store.daemonVersion() || "1.2.8";
     },
     activeProfileName() {
-      if (store.getActiveDevice() && store.getActiveDevice().profile) {
-        return store.getActiveDevice().profile;
+      if (store.getActiveDevice() && store.getActiveDevice().profile_name) {
+        return store.getActiveDevice().profile_name;
       }
       return "";
     }

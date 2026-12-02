@@ -333,10 +333,28 @@ export default {
   padding: 16px 24px;
   gap: 16px;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   overflow-x: auto;
   overflow-y: hidden;
   box-sizing: border-box;
+}
+
+.effects-tab-container::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+
+.effects-tab-container::-webkit-scrollbar-track {
+  background-color: transparent;
+}
+
+.effects-tab-container::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.15);
+  border-radius: 3px;
+}
+
+.effects-tab-container::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.3);
 }
 
 .effects-presets-section {

@@ -29,7 +29,7 @@ export default {
     selected: {type: Boolean, required: false, default: false},
     disabled: {type: Boolean, required: false, default: false},
 
-    padding: {type: String, required: false, default: "8px"},
+    padding: {type: String, required: false, default: "7px 12px"},
     background: {type: String, required: false, default: "rgba(255, 255, 255, 0.04)" },
   },
 
@@ -72,7 +72,6 @@ export default {
 .wrapper {
   display: flex;
   flex-direction: row;
-  margin-bottom: 3px;
   border-radius: 6px;
   overflow: hidden;
   transition: all 0.15s ease;

@@ -82,7 +82,7 @@ export default {
   display: flex;
   flex-direction: column;
   flex-wrap: nowrap;
-  gap: 8px;
+  gap: 6px;
 
   box-sizing: border-box;
   width: 100%;

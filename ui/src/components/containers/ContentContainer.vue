@@ -23,7 +23,7 @@ export default {
   display: flex;
   flex-direction: row;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 16px;
 
   flex: 1 1 auto;

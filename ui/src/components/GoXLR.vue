@@ -217,7 +217,7 @@ export default {
     isDeviceMini,
     telemetryProfile() {
       const d = store.getActiveDevice();
-      return (d && d.profile) ? d.profile : '-';
+      return (d && d.profile_name) ? d.profile_name : '-';
     },
     telemetryMicProfile() {
       const d = store.getActiveDevice();
@@ -619,14 +619,9 @@ export default {
   flex-direction: row;
   gap: 16px;
   width: auto;
-  height: 320px;
-  align-items: stretch;
+  height: 340px;
+  align-items: stretch !important;
   justify-content: center;
-}
-
-.config-grid label {
-  padding: 12px 16px !important;
-  font-size: 0.95rem !important;
 }
 
 @media (max-width: 1100px) {
