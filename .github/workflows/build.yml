@@ -3,8 +3,13 @@ name: Build & Test
 on:
   push:
     branches: [ main ]
+    paths-ignore: [ '**.md' ]
   pull_request:
+    paths-ignore: [ '**.md' ]
   workflow_call:
+
+env:
+  CARGO_TERM_COLOR: always
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -17,22 +22,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Checking Formatting
+        run: cargo fmt --all -- --check
+
       - name: "Install Dependencies"
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config libspeechd-dev
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
-
       - uses: Swatinem/rust-cache@v2
 
       - name: Ensure target examples directory exists
         run: mkdir -p target/debug/examples
-
-      - name: Checking Formatting
-        run: cargo fmt --all -- --check
 
       - name: Performing Clippy Test
         run: cargo clippy --all-targets --all-features -- -D warnings

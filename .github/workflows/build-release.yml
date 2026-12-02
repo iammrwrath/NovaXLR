@@ -6,14 +6,51 @@ on:
       - 'v*'
   workflow_dispatch:
   workflow_call:
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   get_version:
     name: "Version"
     uses: ./.github/workflows/get-version.yml
 
+  build_ui:
+    name: "Build UI Web Content"
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Check out Repository"
+        uses: actions/checkout@v4
+
+      - name: "Setup Node.js"
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: 'ui/package-lock.json'
+
+      - name: "Build UI"
+        working-directory: ui
+        run: |
+          npm ci
+          npm run build
+
+      - name: "Upload UI Dist Artifact"
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-dist
+          path: ui/dist/
+          retention-days: 1
+
   build_windows:
     name: "Create Windows Build"
     strategy:
+      fail-fast: false
       matrix:
         include:
           - targets: x86_64-pc-windows-msvc
@@ -25,7 +62,7 @@ jobs:
             artifact: windows-artifact-arm
             visual_c: https://aka.ms/vs/17/release/vc_redist.arm64.exe
     runs-on: ${{ matrix.runner }}
-    needs: [ get_version ]
+    needs: [ get_version, build_ui ]
     steps:
       - name: Set architecture suffix
         id: arch_suffix
@@ -50,22 +87,14 @@ jobs:
           repository: goxlr-on-linux/goxlr-utility-ui-wrapper-app
           path: goxlr-utility-ui
 
+      - name: "Download UI Web Content"
+        uses: actions/download-artifact@v4
+        with:
+          name: ui-dist
+          path: goxlr-utility/daemon/web-content
+
       - name: "Install Rust"
         uses: dtolnay/rust-toolchain@stable
-
-      - name: "Setup Node.js"
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: "Build UI Web Content"
-        shell: pwsh
-        run: |
-          Push-Location goxlr-utility/ui
-          npm ci
-          npm run build
-          Pop-Location
-          Copy-Item -Recurse -Force goxlr-utility/ui/dist/* goxlr-utility/daemon/web-content/
 
       - name: "Loading Cache"
         uses: Swatinem/rust-cache@v2
@@ -86,7 +115,8 @@ jobs:
           nsis-version: '3.11'
 
       - name: "Preparing NSIS"
-        run: mkdir -p ${{ github.workspace }}/NSIS_Plugins/x86-unicode/
+        shell: pwsh
+        run: New-Item -ItemType Directory -Force -Path "${{ github.workspace }}/NSIS_Plugins/x86-unicode" | Out-Null
 
       - name: "Downloading Tauri Utility Plugin"
         uses: suisei-cn/actions-download-file@v1.6.0
@@ -148,14 +178,21 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: ./goxlr-utility/ci/Output/*.exe
+          retention-days: 7
 
   build_linux:
     name: "Create Linux Builds"
     runs-on: ubuntu-latest
-    needs: [ get_version ]
+    needs: [ get_version, build_ui ]
     steps:
       - name: "Check out Repository"
         uses: actions/checkout@v4
+
+      - name: "Download UI Web Content"
+        uses: actions/download-artifact@v4
+        with:
+          name: ui-dist
+          path: daemon/web-content
 
       - name: "Install Rust"
         uses: dtolnay/rust-toolchain@stable
@@ -182,20 +219,23 @@ jobs:
         with:
           name: debian-artifact
           path: ./target/debian/*.deb
+          retention-days: 7
 
       - name: "Upload RPM Artifact"
         uses: actions/upload-artifact@v4
         with:
           name: rpm-artifact
           path: ./target/generate-rpm/*.rpm
+          retention-days: 7
 
   build_macos:
     name: "Create MacOS Builds"
     strategy:
+      fail-fast: false
       matrix:
         targets: [ x86_64-apple-darwin, aarch64-apple-darwin ]
     runs-on: macos-latest
-    needs: [ get_version ]
+    needs: [ get_version, build_ui ]
     steps:
       - name: "Checkout Repository"
         uses: actions/checkout@v4
@@ -208,6 +248,12 @@ jobs:
         with:
           repository: goxlr-on-linux/goxlr-utility-ui-wrapper-app
           path: goxlr-utility-ui
+
+      - name: "Download UI Web Content"
+        uses: actions/download-artifact@v4
+        with:
+          name: ui-dist
+          path: goxlr-utility/daemon/web-content
 
       - name: "Install Rust"
         uses: dtolnay/rust-toolchain@stable
@@ -229,6 +275,7 @@ jobs:
         with:
           name: macos-artifact-${{ matrix.targets }}
           path: ./macos_binaries_*.tgz
+          retention-days: 1
 
   package_macos:
     name: "Package MacOS Binaries"
@@ -263,6 +310,7 @@ jobs:
         with:
           name: macos-artifact
           path: ./goxlr-utility-macos-*.pkg
+          retention-days: 7
 
       - name: "Remove x64 artifact"
         uses: geekyeggo/delete-artifact@v5.1.0
@@ -285,6 +333,7 @@ jobs:
       - name: "Download Build Artifacts"
         uses: actions/download-artifact@v4
         with:
+          pattern: '*-artifact*'
           path: release-assets
           merge-multiple: true
 

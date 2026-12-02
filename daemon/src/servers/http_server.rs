@@ -599,10 +599,7 @@ async fn perform_app_update(
         .build()?;
     let response = client.get(&download_url).send().await?;
     if !response.status().is_success() {
-        return Err(anyhow!(
-            "Download failed with HTTP {}",
-            response.status()
-        ));
+        return Err(anyhow!("Download failed with HTTP {}", response.status()));
     }
 
     let total_bytes = response.content_length().unwrap_or(0);
@@ -623,8 +620,8 @@ async fn perform_app_update(
 
         let mut state = progress_lock.write().await;
         state.downloaded_bytes = downloaded;
-        if total_bytes > 0 {
-            state.progress = ((downloaded * 100) / total_bytes).min(100) as u8;
+        if let Some(pct) = (downloaded * 100).checked_div(total_bytes) {
+            state.progress = pct.min(100) as u8;
         }
     }
 
