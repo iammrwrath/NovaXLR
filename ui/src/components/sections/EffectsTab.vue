@@ -330,21 +330,23 @@ export default {
   width: 100%;
   height: 100%;
   min-height: 0;
+  padding: 16px 24px;
   gap: 16px;
-  align-items: stretch;
+  align-items: center;
+  justify-content: center;
+  overflow-x: auto;
+  overflow-y: hidden;
   box-sizing: border-box;
 }
 
 .effects-presets-section {
-  flex: 0 0 260px;
-  width: 260px;
+  flex: 0 0 240px;
+  width: 240px;
+  height: 330px;
   min-height: 0;
-  padding: 20px 0 20px 8px;
+  padding: 0;
   box-sizing: border-box;
-  overflow-y: auto;
-  overflow-x: hidden;
-  position: sticky;
-  top: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
@@ -354,21 +356,19 @@ export default {
 }
 
 .effects-content-section {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
+  height: 330px;
   min-width: 0;
   min-height: 0;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: stretch;
 }
 
 .effects-grid {
-  grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)) !important;
-}
-
-/* Reverb and Robot carry the most controls, give them full rows */
-.effects-grid > :nth-child(1),
-.effects-grid > :nth-child(6) {
-  grid-column: 1 / -1;
+  padding: 0 !important;
+  overflow: visible !important;
+  height: 100%;
 }
 
 button {

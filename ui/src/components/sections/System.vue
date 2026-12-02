@@ -58,27 +58,34 @@ export default {
 
 <style scoped>
 .system-wrap {
-  align-items: flex-start;
+  align-items: center;
+  justify-content: center;
 }
 
 .system-group {
-  width: 100%;
+  width: auto;
+  max-width: 100%;
 }
 
 .buttons {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 20px;
-  width: 100%;
+  display: flex;
+  flex-direction: row;
+  gap: 14px;
+  justify-content: center;
+  align-items: stretch;
+  flex-wrap: nowrap;
   padding: 8px 4px;
 }
 
 .sys-card {
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   align-items: center;
-  gap: 16px;
-  padding: 14px 18px;
+  text-align: center;
+  gap: 10px;
+  width: 130px;
+  flex-shrink: 0;
+  padding: 14px 10px;
   background: rgba(15, 20, 30, 0.7);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 12px;
@@ -87,9 +94,8 @@ export default {
 }
 
 .sys-card .sub {
-  flex: 1;
-  font-size: 0.85rem;
-  line-height: 1.35;
+  font-size: 0.75rem;
+  line-height: 1.3;
   color: #94a3b8;
 }
 </style>

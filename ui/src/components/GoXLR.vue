@@ -8,21 +8,19 @@
           <FileTabs/>
         </div>
         <div class="top-visualiser">
-          <div class="telemetry telemetry-left">
+          <div class="telemetry-hud">
             <div class="chip"><span class="chip-label">Profile</span><span class="chip-value">{{ telemetryProfile() }}</span></div>
             <div class="chip"><span class="chip-label">Mic Profile</span><span class="chip-value">{{ telemetryMicProfile() }}</span></div>
+            <div class="chip"><span class="chip-label">Device</span><span class="chip-value">{{ telemetryDevice() }}</span></div>
+            <div class="chip"><span class="chip-label">Status</span><span class="chip-value"><span class="status-dot"></span>Connected</span></div>
           </div>
           <div class="visualiser-center" aria-hidden="true">
             <GoXLRVisualiser :highlighted-areas="this.visualiserHighlightAreas" @area-click="onAreaClicked"/>
           </div>
-          <div class="telemetry telemetry-right">
-            <div class="chip"><span class="chip-label">Device</span><span class="chip-value">{{ telemetryDevice() }}</span></div>
-            <div class="chip"><span class="chip-label">Status</span><span class="chip-value"><span class="status-dot"></span>Connected</span></div>
-          </div>
         </div>
       </div>
 
-      <div class="modern-divider" />
+      
       <h1 class="sr-only">{{ $t('message.navigation.accessibilityDeviceSection') }}</h1>
       <Tabs class="device-tabs-component" ref="device-tabs" @on-change="onTabChange" :label="$t('message.navigation.accessibilityDeviceSection')">
         <Tab id="mic" :name="$t('message.navigation.microphone')">
@@ -516,19 +514,20 @@ export default {
 .top-row {
   display: flex;
   flex-direction: row;
-  gap: 16px;
+  gap: 20px;
   align-items: stretch;
-  margin-bottom: 6px;
+  margin-bottom: 0;
+  padding: 12px 20px;
   width: 100%;
-  height: clamp(160px, 24vh, 200px);
-  min-height: 160px;
-  max-height: 200px;
+  height: 48vh;
+  min-height: 400px;
   flex-shrink: 0;
   box-sizing: border-box;
 }
 
 .top-profiles {
-  flex: 0 0 clamp(300px, 25%, 420px);
+  flex: 0 0 340px;
+  width: 340px;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -536,18 +535,18 @@ export default {
 }
 
 .top-visualiser {
+  position: relative;
   flex: 1;
   min-width: 0;
   height: 100%;
   margin: 0;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
   align-items: center;
-  gap: 16px;
+  justify-content: center;
   background: rgba(18, 22, 32, 0.6);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 14px;
-  padding: 8px 20px;
+  padding: 12px 20px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
   box-sizing: border-box;
   overflow: hidden;
@@ -557,42 +556,47 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 100%;
+  width: 100%;
+  height: 85%;
+  min-height: 340px;
+  max-height: 420px;
   min-width: 0;
 }
 
-.telemetry {
+.telemetry-hud {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  z-index: 2;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.telemetry-right {
   align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
 }
 
 .chip {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 6px 12px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  gap: 1px;
+  padding: 4px 10px;
+  background: rgba(15, 20, 30, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 8px;
-  max-width: 100%;
+  max-width: 220px;
   box-sizing: border-box;
+  backdrop-filter: blur(8px);
 }
 
 .chip-label {
-  font-size: 0.65rem;
+  font-size: 0.62rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #64748b;
 }
 
 .chip-value {
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: #e2e8f0;
   white-space: nowrap;
@@ -611,11 +615,13 @@ export default {
 }
 
 .config-grid {
-  display: grid !important;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
-  width: 100%;
+  display: flex !important;
+  flex-direction: row;
+  gap: 16px;
+  width: auto;
+  height: 320px;
   align-items: stretch;
+  justify-content: center;
 }
 
 .config-grid label {
@@ -624,13 +630,7 @@ export default {
 }
 
 @media (max-width: 1100px) {
-  .config-grid {
-    grid-template-columns: 1fr;
-  }
-  .top-visualiser {
-    grid-template-columns: 1fr;
-  }
-  .telemetry {
+  .telemetry-hud {
     display: none;
   }
 }

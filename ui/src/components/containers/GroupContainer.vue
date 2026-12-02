@@ -79,7 +79,9 @@ export default {
   display: flex;
   flex-direction: column;
   align-items: center;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
+  height: auto;
+  max-height: 360px;
   min-width: 0;
   box-sizing: border-box;
 

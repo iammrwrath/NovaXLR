@@ -29,8 +29,9 @@ export default {
     align-items: center;
 
     height: auto;
+    max-height: 360px;
     min-height: 220px;
-    align-self: stretch;
+    flex: 0 0 auto;
     min-width: 200px;
     max-width: v-bind(maxWidth);
 

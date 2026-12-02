@@ -22,7 +22,6 @@ export default {
     return {
       localFieldValue: 0,
       announceValue: '',
-      viewportHeight: typeof window !== 'undefined' ? window.innerHeight : 900,
     }
   },
 
@@ -117,15 +116,6 @@ export default {
     }
   },
 
-  mounted() {
-    this._onResize = () => { this.viewportHeight = window.innerHeight; };
-    window.addEventListener('resize', this._onResize);
-  },
-
-  beforeUnmount() {
-    window.removeEventListener('resize', this._onResize);
-  },
-
   watch: {
     currentFieldValue: function (newValue) {
       this.localFieldValue = newValue;
@@ -156,27 +146,11 @@ export default {
         background: 'linear-gradient(to right, ' + this.colour + '  0%, ' + this.colour + ' ' + width + '%, ' + this.backgroundColour + ' ' + width + '%, ' + this.backgroundColour + ' 100%)'
       }
     },
-    autoScale() {
-      // Only scale sliders that rely on the default size.
-      return this.height === 130 && this.transform === -85;
-    },
-    effectiveHeight() {
-      if (!this.autoScale) {
-        return this.height;
-      }
-      return Math.max(130, Math.min(300, Math.round(this.viewportHeight * 0.2)));
-    },
     heightString() {
-      return this.effectiveHeight + "px";
+      return this.height + "px";
     },
     transformString() {
-      if (!this.autoScale) {
-        return this.transform + "px";
-      }
-      const h = this.effectiveHeight;
-      const down = -(Math.round(h / 2) + 20);
-      const side = 65 - Math.round(h / 2);
-      return down + "px, " + side + "px";
+      return this.transform + "px";
     }
   },
 }
@@ -195,6 +169,9 @@ export default {
   -webkit-appearance: none;
 
   display: block;
+  margin: 0 auto;
+  left: 0;
+  right: 0;
   touch-action: none;
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
 }
@@ -227,13 +204,24 @@ input[type='range']::-moz-range-thumb {
 }
 
 .rotation {
-  transform: rotate(-90deg) translate(v-bind(transformString));
-  z-index: -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(-90deg);
+  width: v-bind(heightString);
+  height: 24px;
+  flex-shrink: 0;
+  z-index: 1;
 }
 
 .rotation-wrapper {
   height: v-bind(heightString);
-  width: 90px;
+  width: 100%;
+  min-width: 44px;
   margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
 }
 </style>

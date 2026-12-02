@@ -2,15 +2,15 @@
   <div id="sliderBox" role="group" :aria-label="title">
     <Label v-bind:title="title" :text-colour="getLabelColour()" role="heading" aria-level="3"/>
 
-    <div style="display: flex; flex-direction: row">
+    <div style="display: flex; flex-direction: row; justify-content: center; gap: 4px;">
       <Range id="A" :current-field-value=fieldAValue :min-value="getSliderMinValue()" :max-value="getSliderMaxValue()"
              :store-path="storePath" @value-updated="sliderValueUpdated" @mouse-down="setMouseDown"
-             @mouse-up="setMouseUp" style="margin-left: -12px" :height=115 :transform=-70 :title="getTitle('A')"
+             @mouse-up="setMouseUp" :height=115 :transform=-70 :title="getTitle('A')"
              :colour="getColour('A')" :reported-value="getTextValue('A')"/>
 
       <Range id="B" :current-field-value=fieldBValue :min-value="getSliderMinValue()" :max-value="getSliderMaxValue()"
              :store-path="storePath" @value-updated="sliderValueUpdated" @mouse-down="setMouseDown"
-             @mouse-up="setMouseUp" style="margin-left: -32px;" :height=115 :transform=-70 :title="getTitle('B')"
+             @mouse-up="setMouseUp" :height=115 :transform=-70 :title="getTitle('B')"
              :colour="getColour('B')" :reported-value="getTextValue('B')"/>
     </div>
 

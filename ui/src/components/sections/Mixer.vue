@@ -210,18 +210,13 @@ export default {
 
 <style scoped>
 .mixer-grid {
-  display: grid !important;
-  grid-template-columns: 2.2fr 1fr !important;
-  gap: 20px !important;
-  width: 100%;
-  height: 100%;
+  display: flex !important;
+  flex-direction: row;
+  gap: 16px !important;
+  width: auto;
+  height: 320px;
   align-items: stretch;
-}
-
-@media (max-width: 1100px) {
-  .mixer-grid {
-    grid-template-columns: 1fr !important;
-  }
+  justify-content: center;
 }
 
 label {

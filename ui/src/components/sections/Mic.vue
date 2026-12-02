@@ -48,33 +48,40 @@ export default {
   width: 100%;
   height: 100%;
   min-height: 0;
+  padding: 16px 24px;
   gap: 16px;
-  align-items: stretch;
+  align-items: center;
+  justify-content: center;
+  overflow-x: auto;
+  overflow-y: hidden;
   box-sizing: border-box;
 }
 
 .mic-profiles-section {
-  flex: 0 0 260px;
-  width: 260px;
+  flex: 0 0 240px;
+  width: 240px;
+  height: 330px;
   min-height: 0;
-  padding: 20px 0 20px 8px;
+  padding: 0;
   box-sizing: border-box;
-  overflow-y: auto;
-  overflow-x: hidden;
-  position: sticky;
-  top: 0;
-}
-
-.mic-content-section {
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
 
-/* Equaliser always gets its own full-width row */
-.mic-grid > :nth-child(3) {
-  grid-column: 1 / -1;
+.mic-content-section {
+  flex: 0 0 auto;
+  height: 330px;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.mic-grid {
+  padding: 0 !important;
+  overflow: visible !important;
+  height: 100%;
 }
 </style>

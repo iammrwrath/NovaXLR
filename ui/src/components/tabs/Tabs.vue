@@ -215,4 +215,32 @@ export default {
   display: flex;
   flex-direction: column;
 }
+
+/* Middle Tab Bar & Bottom Stage for the main device tabs */
+.device-tabs-component > .tab {
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 8px 20px;
+  justify-content: center;
+  background: rgba(15, 19, 28, 0.85);
+}
+
+.device-tabs-component > .tabs-details {
+  flex: 1;
+  height: 48vh;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
 </style>

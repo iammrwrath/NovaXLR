@@ -72,7 +72,7 @@ body {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  padding: 8px 16px 12px 16px;
+  padding: 0;
 }
 
 #app {

@@ -205,24 +205,49 @@ export default {
 </script>
 
 <template>
-  <CenteredContainer class="sections" role="tablist" :aria-label="$t('message.navigation.accessibilityLightingSection')">
-    <button v-for="tab in getTabs()" :key="tab.id" :class="['button', { active: currentTab === tab }]"
-            @click="setTab(tab)" role="tab" :aria-selected="currentTab === tab" :aria-controls="tab.id"
-            :tabindex="currentTab === tab ? 0 : -1" :ref="tab.id" @keydown="onTabKeydown">
-      {{ $t(tab.display) }}
-    </button>
-  </CenteredContainer>
-  <component @nav-updated="navUpdated" ref="component" :is="currentTab.type" role="tabpanel" :aria-label="currentTab.display"/>
+  <div class="lighting-stage">
+    <CenteredContainer class="sections" role="tablist" :aria-label="$t('message.navigation.accessibilityLightingSection')">
+      <button v-for="tab in getTabs()" :key="tab.id" :class="['button', { active: currentTab === tab }]"
+              @click="setTab(tab)" role="tab" :aria-selected="currentTab === tab" :aria-controls="tab.id"
+              :tabindex="currentTab === tab ? 0 : -1" :ref="tab.id" @keydown="onTabKeydown">
+        {{ $t(tab.display) }}
+      </button>
+    </CenteredContainer>
+    <div class="lighting-content">
+      <component @nav-updated="navUpdated" ref="component" :is="currentTab.type" role="tabpanel" :aria-label="currentTab.display"/>
+    </div>
+  </div>
 </template>
 
 <style scoped>
+.lighting-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  gap: 12px;
+  padding: 12px 24px;
+  box-sizing: border-box;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.lighting-content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+  max-height: 320px;
+}
 
 .sections > button:first-child {
-  border-radius: 5px 0 0 5px;
+  border-radius: 8px 0 0 8px;
 }
 
 .sections > button:last-child {
-  border-radius: 0 5px 5px 0;
+  border-radius: 0 8px 8px 0;
 }
 
 .sections {
@@ -231,23 +256,26 @@ export default {
 
 .button {
   min-width: 100px;
-  padding: 6px 6px;
+  padding: 7px 14px;
   width: fit-content;
-
-  margin-top: 15px;
-
-  color: #ffffff;
-  background-color: #353937;
-  border: none;
+  margin-top: 0;
+  color: #cbd5e1;
+  background-color: rgba(22, 27, 39, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   cursor: pointer;
+  font-weight: 500;
+  transition: all 0.2s ease;
 }
 
 .button:not(.active):hover {
-  background-color: #49514e;
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
 }
 
 .button.active {
-  color: #2b2f2d;
-  background-color: #59b1b6;
+  color: #ffffff;
+  background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%);
+  border-color: rgba(255, 255, 255, 0.25);
+  box-shadow: 0 2px 10px rgba(14, 165, 233, 0.35);
 }
 </style>

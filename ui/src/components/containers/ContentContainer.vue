@@ -20,11 +20,10 @@ export default {
 }
 
 .container {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
-  grid-auto-rows: minmax(min-content, 1fr);
-  align-content: stretch;
-  align-items: stretch;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
   gap: 16px;
 
   flex: 1 1 auto;
@@ -33,14 +32,15 @@ export default {
   min-width: 0;
   min-height: 0;
   box-sizing: border-box;
-  padding: 20px 24px;
+  padding: 16px 24px;
 
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .container > * {
   min-width: 0;
+  flex-shrink: 0;
 }
 
 .container::-webkit-scrollbar {

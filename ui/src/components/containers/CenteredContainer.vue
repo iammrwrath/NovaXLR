@@ -13,16 +13,17 @@ export default {
 <style scoped>
   .centered {
     flex: 0 0 auto;
-    width: 100%;
+    width: auto;
+    max-width: 100%;
     min-width: 0;
     box-sizing: border-box;
 
     display: flex;
     flex-direction: row;
     justify-content: center;
-    align-items: stretch;
-    gap: 20px;
-    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: nowrap;
   }
 
   .centered > * {
