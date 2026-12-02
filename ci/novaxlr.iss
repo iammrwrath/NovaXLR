@@ -3,7 +3,7 @@
 
 [Setup]
 AppName=NovaXLR
-AppVersion=1.2.9
+AppVersion=1.2.10
 WizardStyle=modern
 DefaultDirName={autopf}\NovaXLR
 DefaultGroupName=NovaXLR
@@ -12,7 +12,7 @@ Compression=lzma2/ultra64
 SolidCompression=yes
 LicenseFile=..\LICENSE
 OutputDir=..\ci\Output
-OutputBaseFilename=NovaXLR-1.2.9
+OutputBaseFilename=NovaXLR-1.2.10
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 SetupIconFile=..\daemon\resources\goxlr-utility.ico
