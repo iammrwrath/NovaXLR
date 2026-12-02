@@ -1,40 +1,35 @@
 name: Build & Test
 
-on: [ push, pull_request, workflow_call ]
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_call:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check_linux:
     name: Checking for Linux
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - name: "Install Dependencies"
         run: |
           sudo apt-get update
-          sudo apt-get install libdbus-1-dev pkg-config libspeechd-dev
-      - uses: actions/checkout@v4
+          sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config libspeechd-dev
+
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: clippy, rustfmt
 
-      - name: Preparing Cache..
-        uses: actions/cache@v4
-        continue-on-error: false
-        with:
-          path: |
-            ~/.cargo/bin/
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: ${{ runner.os }}-cargo-debug-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-cargo-debug-
+      - uses: Swatinem/rust-cache@v2
 
       - name: Ensure target examples directory exists
-        shell: pwsh
-        run: New-Item -ItemType Directory -Force -Path target/debug/examples | Out-Null
-
-      - name: Running Tests
-        run: cargo check --all-features
+        run: mkdir -p target/debug/examples
 
       - name: Checking Formatting
         run: cargo fmt --all -- --check
@@ -47,32 +42,15 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
 
-      - name: Preparing Cache..
-        uses: actions/cache@v4
-        continue-on-error: false
-        with:
-          path: |
-            ~/.cargo/bin/
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: ${{ runner.os }}-cargo-debug-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-cargo-debug-
+      - uses: Swatinem/rust-cache@v2
 
       - name: Ensure target examples directory exists
-        shell: pwsh
-        run: New-Item -ItemType Directory -Force -Path target/debug/examples | Out-Null
-
-      - name: Running Tests
-        run: cargo check --all-features
-
-      - name: Checking Formatting
-        run: cargo fmt --all -- --check
+        run: mkdir -p target/debug/examples
 
       - name: Performing Clippy Test
         run: cargo clippy --all-targets --all-features -- -D warnings
@@ -82,32 +60,16 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
 
-      - name: Preparing Cache..
-        uses: actions/cache@v4
-        continue-on-error: false
-        with:
-          path: |
-            ~/.cargo/bin/
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: ${{ runner.os }}-cargo-debug-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-cargo-debug-
+      - uses: Swatinem/rust-cache@v2
 
       - name: Ensure target examples directory exists
         shell: pwsh
         run: New-Item -ItemType Directory -Force -Path target/debug/examples | Out-Null
-
-      - name: Running Tests
-        run: cargo check --all-features
-
-      - name: Checking Formatting
-        run: cargo fmt --all -- --check
 
       - name: Performing Clippy Test
         run: cargo clippy --all-targets --all-features -- -D warnings

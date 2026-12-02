@@ -48,17 +48,9 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: "Loading Cache"
-        uses: actions/cache@v4
-        continue-on-error: false
+        uses: Swatinem/rust-cache@v2
         with:
-          path: |
-            ~/.cargo/bin/
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            goxlr-utility/target
-          key: ${{ runner.os }}-${{ matrix.targets }}-cargo-release-${{ hashFiles('goxlr-utility/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-${{ matrix.targets }}-cargo-release-
+          workspaces: goxlr-utility
 
       - name: "Build Utility"
         run: "cargo build --manifest-path=goxlr-utility/Cargo.toml --release --all-features"
@@ -139,7 +131,7 @@ jobs:
 
   build_linux:
     name: "Create Linux Builds"
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     needs: [ get_version ]
     steps:
       - name: "Check out Repository"
@@ -151,23 +143,15 @@ jobs:
       - name: "Install Required Libraries"
         run: |
           sudo apt-get update
-          sudo apt-get install libpulse0 libdbus-1-dev pkg-config libspeechd-dev
+          sudo apt-get install -y --no-install-recommends libpulse0 libdbus-1-dev pkg-config libspeechd-dev
 
       - name: "Loading Cache"
-        uses: actions/cache@v4
-        continue-on-error: false
-        with:
-          path: |
-            ~/.cargo/bin/
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: ${{ runner.os }}-cargo-release-${{ hashFiles('goxlr-utility/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-cargo-release-
+        uses: Swatinem/rust-cache@v2
 
       - name: Install cargo-deb and cargo-generate-rpm
-        run: cargo install --force cargo-deb cargo-generate-rpm
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb,cargo-generate-rpm
 
       - name: "Build Packages"
         run: ./ci/build-packages
@@ -209,17 +193,9 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: "Loading Cache"
-        uses: actions/cache@v4
-        continue-on-error: false
+        uses: Swatinem/rust-cache@v2
         with:
-          path: |
-            ~/.cargo/bin/
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            goxlr-utility/target
-          key: ${{ runner.os }}-${{ matrix.targets }}-cargo-release-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-${{ matrix.targets }}-cargo-release-
+          workspaces: goxlr-utility
 
       - name: "Add rust target support"
         run: rustup target add ${{ matrix.targets }}
