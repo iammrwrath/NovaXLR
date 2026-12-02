@@ -328,6 +328,7 @@ pub enum GoXLRCommand {
     SetFXEnabled(bool),
     SetFaderMuteState(FaderName, MuteState),
     SetCoughMuteState(MuteState),
+    SetSwearButtonState(bool),
 
     // Submix Commands
     SetSubMixEnabled(bool),

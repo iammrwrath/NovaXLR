@@ -3038,6 +3038,10 @@ impl<'a> Device<'a> {
                 self.apply_routing(BasicInputDevice::Microphone).await?;
                 self.update_button_states()?;
             }
+            GoXLRCommand::SetSwearButtonState(pressed) => {
+                self.handle_swear_button(pressed).await?;
+                self.update_button_states()?;
+            }
             GoXLRCommand::SetSubMixEnabled(enabled) => {
                 let headphones = goxlr_types::OutputDevice::Headphones;
                 if self.profile.is_submix_enabled() != enabled {
