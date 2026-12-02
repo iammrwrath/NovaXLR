@@ -572,29 +572,27 @@ impl<'a> Device<'a> {
             Buttons::MicrophoneMute => {
                 self.handle_cough_mute(true, false, false, false).await?;
             }
-            Buttons::Bleep => {
-                match self.bleep_action.clone() {
-                    goxlr_ipc::HardwareButtonAction::SoundboardSample(sample) => {
-                        let audio_file = AudioFile {
-                            file: sample.clone().into(),
-                            name: sample.clone(),
-                            gain: None,
-                            start_pct: None,
-                            stop_pct: None,
-                            fade_on_stop: None,
-                        };
-                        if let Err(e) = self
-                            .play_audio_file(SampleBank::A, SampleButtons::TopLeft, audio_file, false)
-                            .await
-                        {
-                            warn!("Failed to play remapped bleep sample {}: {}", sample, e);
-                        }
-                    }
-                    _ => {
-                        self.handle_swear_button(true).await?;
+            Buttons::Bleep => match self.bleep_action.clone() {
+                goxlr_ipc::HardwareButtonAction::SoundboardSample(sample) => {
+                    let audio_file = AudioFile {
+                        file: sample.clone().into(),
+                        name: sample.clone(),
+                        gain: None,
+                        start_pct: None,
+                        stop_pct: None,
+                        fade_on_stop: None,
+                    };
+                    if let Err(e) = self
+                        .play_audio_file(SampleBank::A, SampleButtons::TopLeft, audio_file, false)
+                        .await
+                    {
+                        warn!("Failed to play remapped bleep sample {}: {}", sample, e);
                     }
                 }
-            }
+                _ => {
+                    self.handle_swear_button(true).await?;
+                }
+            },
             Buttons::SamplerBottomLeft => {
                 self.handle_sample_button_down(SampleButtons::BottomLeft)
                     .await?;
