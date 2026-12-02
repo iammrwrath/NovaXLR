@@ -19,15 +19,12 @@ export default {
 
 <style scoped>
 
-.content:not(:first-child) {
-  /* Left / Right margins should be handled by the parent.. */
-  margin-left: 15px;
-}
-
 .content {
-  display: inline-flex;
+  display: flex;
   flex-direction: column;
   flex-wrap: nowrap;
+  box-sizing: border-box;
+  min-width: 0;
   background: rgba(22, 27, 39, 0.75);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 12px;
@@ -46,7 +43,10 @@ export default {
 }
 
 .contentBody {
-  display: inline-flex;
+  display: flex;
   flex-direction: row;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
 }
 </style>

@@ -215,7 +215,7 @@ export default {
 
 <template>
   <CenteredContainer>
-    <ContentContainer style="padding-top: 15px; padding-bottom: 20px">
+    <ContentContainer class="lighting-grid" style="padding-top: 15px; padding-bottom: 20px">
       <GroupContainer :title="$t('message.lighting.global.areas.title')">
         <RadioSelection :title="$t('message.lighting.global.areas.area')" group="lighting_global_areas"
                         :options="getAreaOptions()" :selected="this.selected"
@@ -360,4 +360,17 @@ export default {
 }
 
 
+
+.lighting-grid {
+  max-width: 1400px;
+  margin: 0 auto;
+  grid-template-columns: 1fr 1.2fr !important;
+  gap: 24px !important;
+}
+
+@media (max-width: 1000px) {
+  .lighting-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
 </style>

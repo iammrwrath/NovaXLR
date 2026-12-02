@@ -4,7 +4,7 @@
       <MicProfileHandler />
     </div>
     <div class="mic-content-section">
-      <ContentContainer :no-left-pad="true">
+      <ContentContainer class="mic-grid" :no-left-pad="true">
         <ContentBox>
           <MicSetupButton @mic-setup-open="mic_open" />
         </ContentBox>
@@ -46,19 +46,35 @@ export default {
   display: flex;
   flex-direction: row;
   width: 100%;
+  height: 100%;
+  min-height: 0;
   gap: 16px;
-  align-items: flex-start;
+  align-items: stretch;
   box-sizing: border-box;
 }
 
 .mic-profiles-section {
-  flex: 0 0 240px;
-  width: 240px;
-  padding: 10px 0 10px 4px;
+  flex: 0 0 260px;
+  width: 260px;
+  min-height: 0;
+  padding: 20px 0 20px 8px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: sticky;
+  top: 0;
 }
 
 .mic-content-section {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Equaliser always gets its own full-width row */
+.mic-grid > :nth-child(3) {
+  grid-column: 1 / -1;
 }
 </style>

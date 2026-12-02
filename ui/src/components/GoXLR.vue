@@ -7,8 +7,18 @@
         <div class="top-profiles">
           <FileTabs/>
         </div>
-        <div class="top-visualiser" aria-hidden="true">
-          <GoXLRVisualiser :highlighted-areas="this.visualiserHighlightAreas" @area-click="onAreaClicked"/>
+        <div class="top-visualiser">
+          <div class="telemetry telemetry-left">
+            <div class="chip"><span class="chip-label">Profile</span><span class="chip-value">{{ telemetryProfile() }}</span></div>
+            <div class="chip"><span class="chip-label">Mic Profile</span><span class="chip-value">{{ telemetryMicProfile() }}</span></div>
+          </div>
+          <div class="visualiser-center" aria-hidden="true">
+            <GoXLRVisualiser :highlighted-areas="this.visualiserHighlightAreas" @area-click="onAreaClicked"/>
+          </div>
+          <div class="telemetry telemetry-right">
+            <div class="chip"><span class="chip-label">Device</span><span class="chip-value">{{ telemetryDevice() }}</span></div>
+            <div class="chip"><span class="chip-label">Status</span><span class="chip-value"><span class="status-dot"></span>Connected</span></div>
+          </div>
         </div>
       </div>
 
@@ -25,7 +35,7 @@
         </Tab>
         <Tab id="configuration" :name="$t('message.navigation.configuration')">
           <ContentContainer>
-            <CenteredContainer>
+            <CenteredContainer class="config-grid">
               <Faders ref="faders" @on-fader-channel-change="onFaderChannelChange"/>
               <Cough/>
               <ButtonMappings/>
@@ -207,6 +217,17 @@ export default {
 
   methods: {
     isDeviceMini,
+    telemetryProfile() {
+      const d = store.getActiveDevice();
+      return (d && d.profile) ? d.profile : '-';
+    },
+    telemetryMicProfile() {
+      const d = store.getActiveDevice();
+      return (d && d.mic_profile_name) ? d.mic_profile_name : '-';
+    },
+    telemetryDevice() {
+      return (isDeviceMini() ? 'GoXLR Mini' : 'GoXLR') + ' \u00b7 ' + (store.getActiveSerial() || '');
+    },
 
     loadLocale() {
       if (!this.utilitySupportsLanguages()) {
@@ -499,15 +520,15 @@ export default {
   align-items: stretch;
   margin-bottom: 6px;
   width: 100%;
-  height: clamp(200px, 28vh, 270px);
-  min-height: 190px;
+  height: clamp(160px, 24vh, 200px);
+  min-height: 160px;
+  max-height: 200px;
   flex-shrink: 0;
   box-sizing: border-box;
 }
 
 .top-profiles {
-  flex: 1 1 420px;
-  max-width: 560px;
+  flex: 0 0 clamp(300px, 25%, 420px);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -519,18 +540,100 @@ export default {
   min-width: 0;
   height: 100%;
   margin: 0;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: center;
+  gap: 16px;
   background: rgba(18, 22, 32, 0.6);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 14px;
-  padding: 8px 16px;
+  padding: 8px 20px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
   box-sizing: border-box;
   overflow: hidden;
 }
 
+.visualiser-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-width: 0;
+}
+
+.telemetry {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.telemetry-right {
+  align-items: flex-end;
+}
+
+.chip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 8px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.chip-label {
+  font-size: 0.65rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.chip-value {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.8);
+}
+
+.config-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  width: 100%;
+  align-items: stretch;
+}
+
+.config-grid label {
+  padding: 12px 16px !important;
+  font-size: 0.95rem !important;
+}
+
+@media (max-width: 1100px) {
+  .config-grid {
+    grid-template-columns: 1fr;
+  }
+  .top-visualiser {
+    grid-template-columns: 1fr;
+  }
+  .telemetry {
+    display: none;
+  }
+}
 .modern-divider {
   height: 1px;
   margin: 6px 0 8px 0;

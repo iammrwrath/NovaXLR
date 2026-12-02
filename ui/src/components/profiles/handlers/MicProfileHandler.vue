@@ -188,7 +188,8 @@ export default {
   border-radius: 8px;
   overflow: hidden;
   background-color: #111520;
-  width: 240px;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .title {

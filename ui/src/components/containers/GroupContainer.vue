@@ -80,6 +80,7 @@ export default {
   flex-direction: column;
   align-items: center;
   flex: 1 1 auto;
+  min-width: 0;
   box-sizing: border-box;
 
   padding: 12px v-bind(sidePadding) 16px;
@@ -118,11 +119,12 @@ export default {
 .content {
   display: flex;
   flex-direction: row;
-  gap: 8px;
+  gap: 12px;
   justify-content: space-evenly;
   align-items: center;
+  flex: 1 1 auto;
 
-  height: fit-content;
+  min-height: 0;
   width: 100%;
 }
 

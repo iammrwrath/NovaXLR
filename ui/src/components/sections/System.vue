@@ -1,17 +1,17 @@
 <template>
-  <CenteredContainer>
-    <GroupContainer :title="$t('message.system.title')">
+  <CenteredContainer class="system-wrap">
+    <GroupContainer :title="$t('message.system.title')" class="system-group">
       <div class="buttons">
-        <MicSetupButton />
-        <DeviceSettingsButton />
-        <SettingsButton />
-        <AppUpdateButton />
-        <ShutdownButton />
-        <AboutButton />
-        <LicenseButton />
-        <HelpButton />
-        <FirmwareUpdateButton />
-        <SwitchDeviceButton v-if="store.getDeviceCount() > 1" />
+        <div class="sys-card"><MicSetupButton /><span class="sub">Calibrate your microphone input and levels</span></div>
+        <div class="sys-card"><DeviceSettingsButton /><span class="sub">Hardware behaviour, mute and sampler options</span></div>
+        <div class="sys-card"><SettingsButton /><span class="sub">App preferences, language and daemon settings</span></div>
+        <div class="sys-card"><AppUpdateButton /><span class="sub">Check for and install NovaXLR updates</span></div>
+        <div class="sys-card"><ShutdownButton /><span class="sub">Shutdown and wake behaviour for your device</span></div>
+        <div class="sys-card"><AboutButton /><span class="sub">Version, credits and project information</span></div>
+        <div class="sys-card"><LicenseButton /><span class="sub">Open-source licences and attributions</span></div>
+        <div class="sys-card"><HelpButton /><span class="sub">Documentation and community support</span></div>
+        <div class="sys-card"><FirmwareUpdateButton /><span class="sub">Update your GoXLR firmware</span></div>
+        <div v-if="store.getDeviceCount() > 1" class="sys-card"><SwitchDeviceButton /><span class="sub">Switch between connected devices</span></div>
       </div>
     </GroupContainer>
   </CenteredContainer>
@@ -57,17 +57,39 @@ export default {
 </script>
 
 <style scoped>
+.system-wrap {
+  align-items: flex-start;
+}
+
+.system-group {
+  width: 100%;
+}
+
 .buttons {
   display: grid;
-  grid-template-columns: repeat(4, 135px);
-  justify-content: center;
-  gap: 16px 20px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 20px;
+  width: 100%;
   padding: 8px 4px;
 }
 
-@media (max-width: 700px) {
-  .buttons {
-    grid-template-columns: repeat(2, 135px);
-  }
+.sys-card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 18px;
+  background: rgba(15, 20, 30, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.sys-card .sub {
+  flex: 1;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  color: #94a3b8;
 }
 </style>

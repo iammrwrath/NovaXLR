@@ -22,6 +22,7 @@ export default {
     return {
       localFieldValue: 0,
       announceValue: '',
+      viewportHeight: typeof window !== 'undefined' ? window.innerHeight : 900,
     }
   },
 
@@ -116,6 +117,15 @@ export default {
     }
   },
 
+  mounted() {
+    this._onResize = () => { this.viewportHeight = window.innerHeight; };
+    window.addEventListener('resize', this._onResize);
+  },
+
+  beforeUnmount() {
+    window.removeEventListener('resize', this._onResize);
+  },
+
   watch: {
     currentFieldValue: function (newValue) {
       this.localFieldValue = newValue;
@@ -146,11 +156,27 @@ export default {
         background: 'linear-gradient(to right, ' + this.colour + '  0%, ' + this.colour + ' ' + width + '%, ' + this.backgroundColour + ' ' + width + '%, ' + this.backgroundColour + ' 100%)'
       }
     },
+    autoScale() {
+      // Only scale sliders that rely on the default size.
+      return this.height === 130 && this.transform === -85;
+    },
+    effectiveHeight() {
+      if (!this.autoScale) {
+        return this.height;
+      }
+      return Math.max(130, Math.min(300, Math.round(this.viewportHeight * 0.2)));
+    },
     heightString() {
-      return this.height + "px";
+      return this.effectiveHeight + "px";
     },
     transformString() {
-      return this.transform + "px";
+      if (!this.autoScale) {
+        return this.transform + "px";
+      }
+      const h = this.effectiveHeight;
+      const down = -(Math.round(h / 2) + 20);
+      const side = 65 - Math.round(h / 2);
+      return down + "px, " + side + "px";
     }
   },
 }

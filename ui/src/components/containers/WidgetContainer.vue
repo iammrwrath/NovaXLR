@@ -28,7 +28,9 @@ export default {
     flex-direction: column;
     align-items: center;
 
-    height: 220px;
+    height: auto;
+    min-height: 220px;
+    align-self: stretch;
     min-width: 200px;
     max-width: v-bind(maxWidth);
 

@@ -1,5 +1,5 @@
 <template>
-  <CenteredContainer>
+  <CenteredContainer class="mixer-grid">
     <MixAssignment v-if="submixEnabled()"/>
 
     <GroupContainer v-if="!submixEnabled()" :title="$t('message.mixer.inputs' )">
@@ -209,6 +209,21 @@ export default {
 </script>
 
 <style scoped>
+.mixer-grid {
+  display: grid !important;
+  grid-template-columns: 2.2fr 1fr !important;
+  gap: 20px !important;
+  width: 100%;
+  height: 100%;
+  align-items: stretch;
+}
+
+@media (max-width: 1100px) {
+  .mixer-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
 label {
   color: #fff;
 }
