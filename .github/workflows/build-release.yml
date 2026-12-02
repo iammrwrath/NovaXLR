@@ -330,12 +330,25 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: "Checkout Repository"
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            streamdeck
+          sparse-checkout-cone-mode: true
+
       - name: "Download Build Artifacts"
         uses: actions/download-artifact@v4
         with:
           pattern: '*-artifact*'
           path: release-assets
           merge-multiple: true
+
+      - name: "Package Stream Deck Plugin"
+        run: |
+          mkdir -p release-assets
+          cd streamdeck
+          zip -r ../release-assets/NovaXLR.streamDeckPlugin com.iammrwrath.novaxlr.sdPlugin
 
       - name: "Create GitHub Release"
         uses: softprops/action-gh-release@v2

@@ -4,7 +4,7 @@
   "Description": "Control NovaXLR & GoXLR devices with your Stream Deck: switch profiles, toggle mutes, adjust volumes, control voice FX, routing, and cough buttons.",
   "UUID": "com.iammrwrath.novaxlr",
   "Icon": "icons/plugin-icon",
-  "Version": "1.2.8",
+  "Version": "1.2.13",
   "Category": "NovaXLR",
   "CategoryIcon": "icons/category-icon",
   "SDKVersion": 2,

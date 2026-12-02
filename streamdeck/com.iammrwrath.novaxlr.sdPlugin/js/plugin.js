@@ -164,25 +164,54 @@ function connectElgatoStreamDeckSocket(inPort, inPluginUUID, inRegisterEvent, in
       handleDialRotate(action, context, payload);
     } else if (event === "dialPress") {
       if (payload.pressed) {
-        handleKeyDown(action, context, payload.settings || {});
+        handleDialPress(action, context, payload.settings || {});
       }
+    } else if (event === "touchTap") {
+      handleTouchTap(action, context, payload.settings || {});
     } else if (event === "sendToPlugin") {
       handleSendToPlugin(action, context, payload);
     }
   };
 }
 
-function handleKeyDown(action, context, settings) {
-  if (!daemonConnected || !daemonStatus) {
+function normalizeRoutingOutput(output) {
+  if (!output || output === "Broadcast") {
+    return "BroadcastMix";
+  }
+  return output;
+}
+
+function toggleChannelMute(mixer, channel, muteFunction, context) {
+  const faderEntries = Object.entries(mixer.fader_status || {});
+  const matchingFaders = faderEntries.filter(([, f]) => f.channel === channel);
+  if (matchingFaders.length === 0) {
     showAlert(context);
     return;
   }
 
+  const isMuted = matchingFaders.some(([, f]) => f.mute_state !== "Unmuted");
+  const nextState = isMuted ? "Unmuted" : (muteFunction || "MutedToAll");
+  for (const [faderKey] of matchingFaders) {
+    sendDaemonCommand({ SetFaderMuteState: [faderKey, nextState] });
+  }
+}
+
+function getConnectedMixer(context, silent) {
+  if (!daemonConnected || !daemonStatus || !daemonSerial) {
+    if (!silent) showAlert(context);
+    return null;
+  }
   const mixer = daemonStatus.mixers[daemonSerial];
   if (!mixer) {
-    showAlert(context);
-    return;
+    if (!silent) showAlert(context);
+    return null;
   }
+  return mixer;
+}
+
+function handleKeyDown(action, context, settings) {
+  const mixer = getConnectedMixer(context, false);
+  if (!mixer) return;
 
   switch (action) {
     case "com.iammrwrath.novaxlr.profile":
@@ -201,18 +230,7 @@ function handleKeyDown(action, context, settings) {
 
     case "com.iammrwrath.novaxlr.channelmute":
       if (settings.channel) {
-        const ch = settings.channel;
-        let isMuted = false;
-        if (mixer.fader_status) {
-          for (const f of Object.values(mixer.fader_status)) {
-            if (f.channel === ch && f.mute_state !== "Unmuted") {
-              isMuted = true;
-              break;
-            }
-          }
-        }
-        const nextState = isMuted ? "Unmuted" : (settings.muteFunction || "MutedToAll");
-        sendDaemonCommand({ SetChannelMuteState: [ch, nextState] });
+        toggleChannelMute(mixer, settings.channel, settings.muteFunction, context);
       }
       break;
 
@@ -227,10 +245,11 @@ function handleKeyDown(action, context, settings) {
       break;
 
     case "com.iammrwrath.novaxlr.routing":
-      if (settings.input && settings.output) {
+      if (settings.input) {
+        const output = normalizeRoutingOutput(settings.output);
         let isEnabled = false;
         if (mixer.router && mixer.router[settings.input]) {
-          isEnabled = !!mixer.router[settings.input][settings.output];
+          isEnabled = !!mixer.router[settings.input][output];
         }
         let targetState;
         if (settings.mode === "turn_on") {
@@ -240,7 +259,7 @@ function handleKeyDown(action, context, settings) {
         } else {
           targetState = !isEnabled;
         }
-        sendDaemonCommand({ SetRouter: [settings.input, settings.output, targetState] });
+        sendDaemonCommand({ SetRouter: [settings.input, output, targetState] });
       }
       break;
 
@@ -287,8 +306,7 @@ function handleKeyUp(action, context, settings) {
 }
 
 function handleDialRotate(action, context, payload) {
-  if (!daemonConnected || !daemonStatus || !daemonSerial) return;
-  const mixer = daemonStatus.mixers[daemonSerial];
+  const mixer = getConnectedMixer(context, true);
   if (!mixer) return;
 
   const settings = payload.settings || {};
@@ -299,6 +317,26 @@ function handleDialRotate(action, context, payload) {
   const currentVol = (mixer.levels && mixer.levels.volumes && mixer.levels.volumes[channel]) || 128;
   const newVol = Math.max(0, Math.min(255, currentVol + (ticks * step)));
   sendDaemonCommand({ SetVolume: [channel, newVol] });
+}
+
+function handleDialPress(action, context, settings) {
+  const mixer = getConnectedMixer(context, false);
+  if (!mixer) return;
+
+  if (action === "com.iammrwrath.novaxlr.volume") {
+    const channel = settings.channel || "Music";
+    toggleChannelMute(mixer, channel, settings.muteFunction, context);
+  }
+}
+
+function handleTouchTap(action, context, settings) {
+  const mixer = getConnectedMixer(context, false);
+  if (!mixer) return;
+
+  if (action === "com.iammrwrath.novaxlr.volume") {
+    const channel = settings.channel || "Music";
+    sendDaemonCommand({ SetVolume: [channel, 128] });
+  }
 }
 
 function handleSendToPlugin(action, context, payload) {
@@ -379,7 +417,7 @@ function updateActionUI(context) {
 
     case "com.iammrwrath.novaxlr.routing":
       const inp = settings.input || "Microphone";
-      const outp = settings.output || "Broadcast";
+      const outp = normalizeRoutingOutput(settings.output);
       let routed = false;
       if (mixer.router && mixer.router[inp]) {
         routed = !!mixer.router[inp][outp];

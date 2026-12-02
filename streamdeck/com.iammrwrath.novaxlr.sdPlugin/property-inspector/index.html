@@ -89,6 +89,8 @@
         <option value="Console">Console</option>
         <option value="Sample">Sample</option>
         <option value="Headphones">Headphones</option>
+        <option value="MicMonitor">Mic Monitor</option>
+        <option value="LineOut">Line Out</option>
       </select>
     </div>
 
@@ -120,7 +122,8 @@
       <label for="routingOutput" style="margin-top: 6px;">Output Target</label>
       <select id="routingOutput">
         <option value="Headphones">Headphones</option>
-        <option value="Broadcast">Broadcast / Stream</option>
+        <option value="BroadcastMix">Broadcast Mix</option>
+        <option value="StreamMix2">Stream Mix 2</option>
         <option value="LineOut">Line Out</option>
         <option value="ChatMic">Chat Mic</option>
         <option value="Sampler">Sampler</option>
@@ -199,7 +202,10 @@
         <option value="Mic">Mic</option>
         <option value="LineIn">Line In</option>
         <option value="Console">Console</option>
+        <option value="Sample">Sample</option>
         <option value="Headphones">Headphones</option>
+        <option value="MicMonitor">Mic Monitor</option>
+        <option value="LineOut">Line Out</option>
       </select>
 
       <label for="volStep" style="margin-top: 6px;">Keypad Volume Step (%)</label>
@@ -236,7 +242,8 @@
       } else if (action.endsWith(".routing")) {
         document.getElementById("section-routing").style.display = "flex";
         document.getElementById("routingInput").value = settings.input || "Microphone";
-        document.getElementById("routingOutput").value = settings.output || "Broadcast";
+        const savedOut = settings.output === "Broadcast" ? "BroadcastMix" : (settings.output || "BroadcastMix");
+        document.getElementById("routingOutput").value = savedOut;
         document.getElementById("routingMode").value = settings.mode || "toggle";
       } else if (action.endsWith(".cough")) {
         document.getElementById("section-cough").style.display = "flex";
