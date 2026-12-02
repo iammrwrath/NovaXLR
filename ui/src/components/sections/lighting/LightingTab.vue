@@ -223,23 +223,23 @@ export default {
 .lighting-stage {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  align-items: safe center;
+  justify-content: safe center;
   width: 100%;
   height: 100%;
   gap: 12px;
-  padding: 12px 24px;
+  padding: clamp(10px, 1.5vh, 14px) clamp(12px, 2vw, 24px);
   box-sizing: border-box;
   overflow-x: auto;
-  overflow-y: hidden;
+  overflow-y: auto;
 }
 
 .lighting-content {
   display: flex;
   align-items: center;
-  justify-content: center;
-  min-height: 280px;
-  max-height: 320px;
+  justify-content: safe center;
+  min-height: 260px;
+  height: auto;
 }
 
 .sections > button:first-child {

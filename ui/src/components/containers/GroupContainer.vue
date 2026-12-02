@@ -81,10 +81,9 @@ export default {
   align-items: center;
   flex: 0 0 auto;
   height: auto;
-  max-height: 360px;
   min-width: 0;
   box-sizing: border-box;
-  overflow: hidden;
+  overflow: visible;
 
   padding: 12px v-bind(sidePadding) 16px;
 

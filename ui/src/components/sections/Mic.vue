@@ -48,32 +48,32 @@ export default {
   width: 100%;
   height: 100%;
   min-height: 0;
-  padding: 16px 24px;
+  padding: clamp(10px, 1.5vh, 16px) clamp(12px, 2vw, 24px);
   gap: 16px;
-  align-items: center;
-  justify-content: center;
+  align-items: safe center;
+  justify-content: safe center;
   overflow-x: auto;
-  overflow-y: hidden;
+  overflow-y: auto;
   box-sizing: border-box;
 }
 
 .mic-profiles-section {
-  flex: 0 0 240px;
-  width: 240px;
-  height: 330px;
-  min-height: 0;
+  flex: 0 0 clamp(210px, 18vw, 250px);
+  width: clamp(210px, 18vw, 250px);
+  height: auto;
+  min-height: 300px;
   padding: 0;
   box-sizing: border-box;
-  overflow: hidden;
+  overflow: visible;
   display: flex;
   flex-direction: column;
 }
 
 .mic-content-section {
   flex: 0 0 auto;
-  height: 330px;
+  height: auto;
+  min-height: 300px;
   min-width: 0;
-  min-height: 0;
   display: flex;
   flex-direction: row;
   align-items: stretch;

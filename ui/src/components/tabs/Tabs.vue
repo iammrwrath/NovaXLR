@@ -171,12 +171,12 @@ export default {
   border: 1px solid transparent;
   outline: none;
   cursor: pointer;
-  padding: 7px 16px;
-  font-size: 0.92rem;
+  padding: 7px clamp(10px, 1.2vw, 16px);
+  font-size: 0.9rem;
   font-weight: 500;
   letter-spacing: 0.02em;
-  min-width: 100px;
-  max-width: min-content;
+  min-width: fit-content;
+  flex-shrink: 0;
   border-radius: 8px;
   color: #94a3b8;
   white-space: nowrap;
@@ -223,22 +223,21 @@ export default {
   border-right: 0;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  padding: 8px 20px;
-  justify-content: center;
+  padding: 8px clamp(12px, 1.5vw, 20px);
+  justify-content: safe center;
   background: rgba(15, 19, 28, 0.85);
 }
 
 .device-tabs-component > .tabs-details {
-  flex: 1;
-  height: 48vh;
+  flex: 1 1 0;
   min-height: 0;
   border: 0;
   border-radius: 0;
   padding: 0;
-  overflow: hidden;
+  overflow: auto;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: safe center;
+  justify-content: safe center;
   background: transparent;
   box-shadow: none;
   backdrop-filter: none;

@@ -514,20 +514,19 @@ export default {
 .top-row {
   display: flex;
   flex-direction: row;
-  gap: 20px;
+  gap: clamp(12px, 1.5vw, 20px);
   align-items: stretch;
   margin-bottom: 0;
-  padding: 12px 20px;
+  padding: clamp(8px, 1.2vh, 14px) clamp(12px, 1.5vw, 20px);
   width: 100%;
-  height: 48vh;
-  min-height: 400px;
+  height: clamp(230px, 42vh, 460px);
   flex-shrink: 0;
   box-sizing: border-box;
 }
 
 .top-profiles {
-  flex: 0 0 340px;
-  width: 340px;
+  flex: 0 0 clamp(240px, 24vw, 340px);
+  width: clamp(240px, 24vw, 340px);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -541,12 +540,14 @@ export default {
   height: 100%;
   margin: 0;
   display: flex;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
+  gap: clamp(12px, 1.5vw, 24px);
   background: rgba(18, 22, 32, 0.6);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 14px;
-  padding: 12px 20px;
+  padding: clamp(10px, 1.2vh, 16px) clamp(14px, 1.8vw, 24px);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
   box-sizing: border-box;
   overflow: hidden;
@@ -556,22 +557,23 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex: 1 1 auto;
   width: 100%;
-  height: 85%;
-  min-height: 340px;
-  max-height: 420px;
+  height: 100%;
+  min-height: 0;
   min-width: 0;
+  order: 1;
 }
 
 .telemetry-hud {
-  position: absolute;
-  top: 12px;
-  right: 14px;
-  z-index: 2;
+  flex: 0 0 auto;
+  order: 2;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: stretch;
+  justify-content: center;
   gap: 6px;
+  max-width: 210px;
   pointer-events: none;
 }
 
@@ -579,11 +581,13 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 4px 10px;
-  background: rgba(15, 20, 30, 0.8);
+  padding: 5px 10px;
+  background: rgba(15, 20, 30, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 8px;
-  max-width: 220px;
+  width: 100%;
+  min-width: 130px;
+  max-width: 210px;
   box-sizing: border-box;
   backdrop-filter: blur(8px);
 }
@@ -619,14 +623,27 @@ export default {
   flex-direction: row;
   gap: 16px;
   width: auto;
-  height: 340px;
+  height: auto;
+  min-height: 300px;
   align-items: stretch !important;
-  justify-content: center;
+  justify-content: safe center;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1024px) {
   .telemetry-hud {
     display: none;
+  }
+}
+
+@media (max-height: 760px) {
+  .top-row {
+    height: clamp(200px, 36vh, 300px);
+  }
+  .telemetry-hud {
+    gap: 4px;
+  }
+  .chip {
+    padding: 3px 8px;
   }
 }
 .modern-divider {

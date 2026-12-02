@@ -22,7 +22,7 @@ export default {
 .container {
   display: flex;
   flex-direction: row;
-  align-items: center;
+  align-items: safe center;
   justify-content: safe center;
   gap: 16px;
 
@@ -32,10 +32,10 @@ export default {
   min-width: 0;
   min-height: 0;
   box-sizing: border-box;
-  padding: 16px 24px;
+  padding: clamp(10px, 1.5vh, 16px) clamp(12px, 2vw, 24px);
 
   overflow-x: auto;
-  overflow-y: hidden;
+  overflow-y: auto;
 }
 
 .container > * {

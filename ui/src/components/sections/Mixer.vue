@@ -214,9 +214,10 @@ export default {
   flex-direction: row;
   gap: 16px !important;
   width: auto;
-  height: 320px;
+  height: auto;
+  min-height: 290px;
   align-items: stretch !important;
-  justify-content: center;
+  justify-content: safe center;
 }
 
 label {
