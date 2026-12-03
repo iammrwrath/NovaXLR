@@ -2672,7 +2672,10 @@ impl<'a> Device<'a> {
                     .and_then(|n| n.to_str())
                     .unwrap_or(&relative_path)
                     .to_string();
-                let gain_pct = self.settings.get_sample_gain_percent(filename.clone()).await;
+                let gain_pct = self
+                    .settings
+                    .get_sample_gain_percent(filename.clone())
+                    .await;
                 let audio = AudioFile {
                     file: full_path,
                     name: filename,

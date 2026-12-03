@@ -67,7 +67,8 @@ pub fn builtin_presets() -> Vec<VoiceLabPreset> {
             id: "demon".to_string(),
             name: "Demon".to_string(),
             category: "Characters".to_string(),
-            description: "Sub-pitched dark voice with ring grit, saturation, and hall decay.".to_string(),
+            description: "Sub-pitched dark voice with ring grit, saturation, and hall decay."
+                .to_string(),
             params: VoiceLabParams {
                 enabled: true,
                 dry_wet: 1.0,
@@ -125,7 +126,8 @@ pub fn builtin_presets() -> Vec<VoiceLabPreset> {
             id: "cyber_robot".to_string(),
             name: "Cyber Robot".to_string(),
             category: "Sci-Fi & Robot".to_string(),
-            description: "Metallic square-carrier ring modulation with crisp vocal bite.".to_string(),
+            description: "Metallic square-carrier ring modulation with crisp vocal bite."
+                .to_string(),
             params: VoiceLabParams {
                 enabled: true,
                 dry_wet: 1.0,
@@ -177,7 +179,8 @@ pub fn builtin_presets() -> Vec<VoiceLabPreset> {
             id: "alien".to_string(),
             name: "Alien".to_string(),
             category: "Sci-Fi & Robot".to_string(),
-            description: "Rapid flanger warble, pitch shift, and extraterrestrial ring mod.".to_string(),
+            description: "Rapid flanger warble, pitch shift, and extraterrestrial ring mod."
+                .to_string(),
             params: VoiceLabParams {
                 enabled: true,
                 dry_wet: 1.0,
@@ -289,7 +292,8 @@ pub fn builtin_presets() -> Vec<VoiceLabPreset> {
             id: "vintage_radio".to_string(),
             name: "Vintage Radio".to_string(),
             category: "Devices".to_string(),
-            description: "Warm 1940s broadcast tube saturation and narrow AM bandwidth.".to_string(),
+            description: "Warm 1940s broadcast tube saturation and narrow AM bandwidth."
+                .to_string(),
             params: VoiceLabParams {
                 enabled: true,
                 dry_wet: 1.0,
@@ -353,7 +357,8 @@ pub fn builtin_presets() -> Vec<VoiceLabPreset> {
             id: "cathedral".to_string(),
             name: "Cathedral".to_string(),
             category: "Spaces".to_string(),
-            description: "Lush expansive hall tail for dramatic cinematic announcements.".to_string(),
+            description: "Lush expansive hall tail for dramatic cinematic announcements."
+                .to_string(),
             params: VoiceLabParams {
                 enabled: true,
                 dry_wet: 1.0,
@@ -370,7 +375,8 @@ pub fn builtin_presets() -> Vec<VoiceLabPreset> {
             id: "meme_mic".to_string(),
             name: "Overdriven Meme Mic".to_string(),
             category: "Memes & Fun".to_string(),
-            description: "Chaotic overdriven fuzz, lo-fi bitcrush, and crispy midrange.".to_string(),
+            description: "Chaotic overdriven fuzz, lo-fi bitcrush, and crispy midrange."
+                .to_string(),
             params: VoiceLabParams {
                 enabled: true,
                 dry_wet: 1.0,

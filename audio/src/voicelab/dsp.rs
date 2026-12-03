@@ -107,16 +107,11 @@ impl PitchShifter {
 }
 
 /// Carrier waveform for the ring modulator.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RingWaveform {
+    #[default]
     Sine,
     Square,
-}
-
-impl Default for RingWaveform {
-    fn default() -> Self {
-        Self::Sine
-    }
 }
 
 /// Parameters for the ring modulator.
@@ -286,9 +281,8 @@ impl Default for VocoderParams {
 }
 
 const VOCODER_BANDS: usize = 8;
-const VOCODER_FREQS: [f32; VOCODER_BANDS] = [
-    150.0, 320.0, 560.0, 950.0, 1500.0, 2400.0, 3800.0, 5800.0,
-];
+const VOCODER_FREQS: [f32; VOCODER_BANDS] =
+    [150.0, 320.0, 560.0, 950.0, 1500.0, 2400.0, 3800.0, 5800.0];
 
 /// 8-band bandpass filterbank envelope follower modulating an internal sawtooth carrier.
 pub struct Vocoder {
@@ -365,17 +359,12 @@ impl Vocoder {
 }
 
 /// Distortion clipping style.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DistortionMode {
+    #[default]
     SoftClip,
     HardClip,
     Fuzz,
-}
-
-impl Default for DistortionMode {
-    fn default() -> Self {
-        Self::SoftClip
-    }
 }
 
 /// Parameters for the distortion processor.
@@ -428,9 +417,12 @@ impl Distortion {
             return input;
         }
 
-        let tone_hz = params.tone_hz.clamp(400.0, (self.sample_rate * 0.45).max(400.0));
+        let tone_hz = params
+            .tone_hz
+            .clamp(400.0, (self.sample_rate * 0.45).max(400.0));
         if (tone_hz - self.cached_tone_hz).abs() > 1.0 {
-            self.tone_filter.set_lowpass(self.sample_rate, tone_hz, 0.707);
+            self.tone_filter
+                .set_lowpass(self.sample_rate, tone_hz, 0.707);
             self.cached_tone_hz = tone_hz;
         }
 
@@ -475,6 +467,12 @@ impl Default for BitcrusherParams {
 pub struct Bitcrusher {
     held_sample: f32,
     counter: u32,
+}
+
+impl Default for Bitcrusher {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Bitcrusher {
@@ -567,7 +565,9 @@ impl DeviceFilter {
 
         let nyquist = self.sample_rate * 0.45;
         let low = params.low_cut_hz.clamp(20.0, nyquist.max(20.0));
-        let high = params.high_cut_hz.clamp(low + 50.0, nyquist.max(low + 50.0));
+        let high = params
+            .high_cut_hz
+            .clamp(low + 50.0, nyquist.max(low + 50.0));
         let q = params.q.clamp(0.3, 8.0);
 
         if (low - self.cached_low).abs() > 0.5
@@ -646,8 +646,8 @@ impl Modulation {
         self.lfo_phase = (self.lfo_phase + rate / self.sample_rate).rem_euclid(1.0);
         let lfo = 0.5 + 0.5 * (TAU * self.lfo_phase).sin();
 
-        let depth_samples = (params.depth_ms.clamp(0.1, 25.0) * 0.001 * self.sample_rate)
-            .min((len - 3) as f32);
+        let depth_samples =
+            (params.depth_ms.clamp(0.1, 25.0) * 0.001 * self.sample_rate).min((len - 3) as f32);
         let delay_samples = (1.0 + lfo * depth_samples).clamp(1.0, (len - 2) as f32);
 
         let read_pos = self.write_idx as f32 - delay_samples;
