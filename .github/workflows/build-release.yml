@@ -110,9 +110,15 @@ jobs:
 
       # Prepare NSIS
       - name: Install NSIS
-        uses: repolevedavaj/install-nsis@v1.0.3
-        with:
-          nsis-version: '3.11'
+        shell: pwsh
+        run: |
+          $nsisDir = "C:\Program Files (x86)\NSIS"
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue) -and -not (Test-Path "$nsisDir\makensis.exe")) {
+            choco install nsis --no-progress -y
+          }
+          if (Test-Path $nsisDir) {
+            echo $nsisDir >> $env:GITHUB_PATH
+          }
 
       - name: "Preparing NSIS"
         shell: pwsh
@@ -298,9 +304,10 @@ jobs:
 
       - name: "Install Packages App.."
         run: |
-          wget http://s.sudre.free.fr/Software/files/Packages.dmg
+          curl -fSL -o Packages.dmg http://s.sudre.free.fr/Software/files/Packages.dmg
           hdiutil attach Packages.dmg
-          sudo installer -pkg /Volumes/Packages\ 1.2.10/Install\ Packages.pkg -target /
+          PKG_PATH=$(find /Volumes/Packages* -maxdepth 2 -name "Install Packages.pkg" | head -n 1)
+          sudo installer -pkg "$PKG_PATH" -target /
       - name: "Build LIPO Binaries"
         run: ./ci/build-macos-package '${{ needs.get_version.outputs.version }}'
         shell: bash
