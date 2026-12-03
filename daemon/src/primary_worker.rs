@@ -472,6 +472,38 @@ pub async fn spawn_usb_handler(
                                 change_found = true;
                                 let _ = sender.send(Ok(()));
                             }
+                            DaemonCommand::CreateSampleFolder(folder_name) => {
+                                let trimmed = folder_name.trim();
+                                if trimmed.is_empty()
+                                    || trimmed.contains("..")
+                                    || trimmed.contains('/')
+                                    || trimmed.contains('\\')
+                                    || trimmed.contains(':')
+                                {
+                                    let _ = sender.send(Err(anyhow!("Invalid folder name")));
+                                } else {
+                                    let samples_dir = settings.get_samples_directory().await;
+                                    match std::fs::create_dir_all(samples_dir.join(trimmed)) {
+                                        Ok(_) => {
+                                            files = update_files(
+                                                files,
+                                                PathTypes::Samples,
+                                                &mut file_manager,
+                                                &settings,
+                                            )
+                                            .await;
+                                            change_found = true;
+                                            let _ = sender.send(Ok(()));
+                                        }
+                                        Err(e) => {
+                                            let _ = sender.send(Err(anyhow!(
+                                                "Failed to create folder: {}",
+                                                e
+                                            )));
+                                        }
+                                    }
+                                }
+                            }
                             DaemonCommand::SetActivatorPath(path) => {
                                 if let Some(path) = path {
                                     settings.set_activate(Some(path.to_string_lossy().to_string())).await;

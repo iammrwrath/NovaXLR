@@ -52,7 +52,7 @@
       >+
       </ButtonItem>
     </RadioSelection>
-    <Slider :title="$t('message.sampler.samples.gain')" :id=0 :slider-min-value=0 :slider-max-value=200
+    <Slider :title="$t('message.sampler.samples.gain')" :id=0 :slider-min-value=0 :slider-max-value=255
             :text-suffix="$t('message.suffixes.percentage')" :slider-value=getSampleVolume() @value-changed="setVolume"
             :store-path="getStorePath()" :disabled="isVolumeDisabled()" @blur="commitValue"
     />
@@ -196,13 +196,30 @@ export default {
       ];
     },
 
+    cleanSampleLabel(name) {
+      if (!name) return "";
+      const base = name.split(/[/\\]/).pop() || name;
+      return base.replace(/\.[^/.]+$/, "");
+    },
+
     getButtonOptions() {
-      return [
-        {id: "TopLeft", label: this.$t('message.sampler.banks.buttons.topLeft')},
-        {id: "TopRight", label: this.$t('message.sampler.banks.buttons.topRight')},
-        {id: "BottomLeft", label: this.$t('message.sampler.banks.buttons.bottomLeft')},
-        {id: "BottomRight", label: this.$t('message.sampler.banks.buttons.bottomRight')},
+      const bank = store.getActiveDevice()?.sampler?.banks?.[this.activeBank];
+      const buttons = [
+        { id: "TopLeft", base: this.$t('message.sampler.banks.buttons.topLeft') },
+        { id: "TopRight", base: this.$t('message.sampler.banks.buttons.topRight') },
+        { id: "BottomLeft", base: this.$t('message.sampler.banks.buttons.bottomLeft') },
+        { id: "BottomRight", base: this.$t('message.sampler.banks.buttons.bottomRight') },
       ];
+      return buttons.map((b) => {
+        const samples = bank?.[b.id]?.samples || [];
+        let label = `${b.base} (Empty)`;
+        if (samples.length === 1) {
+          label = `${b.base} — ${this.cleanSampleLabel(samples[0].name)}`;
+        } else if (samples.length > 1) {
+          label = `${b.base} — ${this.cleanSampleLabel(samples[0].name)} (+${samples.length - 1})`;
+        }
+        return { id: b.id, label };
+      });
     },
 
     getFunctionOptions() {

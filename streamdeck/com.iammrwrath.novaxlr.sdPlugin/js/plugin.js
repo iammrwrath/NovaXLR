@@ -292,6 +292,32 @@ function handleKeyDown(action, context, settings) {
         sendDaemonCommand({ SetVolume: [settings.channel, newVol] });
       }
       break;
+
+    case "com.iammrwrath.novaxlr.soundboard":
+      if (settings.samplePath) {
+        sendDaemonCommand({ PlaySoundboardFile: settings.samplePath });
+        showOk(context);
+      } else {
+        showAlert(context);
+      }
+      break;
+
+    case "com.iammrwrath.novaxlr.sampler": {
+      const bank = settings.bank || "A";
+      const button = settings.button || "TopLeft";
+      const btnState = mixer.sampler && mixer.sampler.banks && mixer.sampler.banks[bank] && mixer.sampler.banks[bank][button];
+      if (btnState && btnState.is_playing) {
+        sendDaemonCommand({ StopSamplePlayback: [bank, button] });
+      } else {
+        sendDaemonCommand({ PlayNextSample: [bank, button] });
+      }
+      break;
+    }
+
+    case "com.iammrwrath.novaxlr.stopsounds":
+      sendDaemonCommand("StopAllSamples");
+      showOk(context);
+      break;
   }
 }
 
@@ -340,15 +366,22 @@ function handleTouchTap(action, context, settings) {
 }
 
 function handleSendToPlugin(action, context, payload) {
-  if (payload.event === "getProfiles") {
+  if (payload.event === "getProfiles" || payload.event === "getSamples") {
     if (daemonStatus && daemonStatus.files) {
       sendToPropertyInspector(context, {
         event: "profileList",
         profiles: daemonStatus.files.profiles || [],
-        micProfiles: daemonStatus.files.mic_profiles || []
+        micProfiles: daemonStatus.files.mic_profiles || [],
+        samples: Object.keys(daemonStatus.files.samples || {})
       });
     }
   }
+}
+
+function cleanSampleTitle(samplePath) {
+  if (!samplePath) return "";
+  const base = samplePath.split(/[/\\]/).pop() || samplePath;
+  return base.replace(/\.[^/.]+$/, "");
 }
 
 // -------------------------------------------------------------
@@ -450,6 +483,27 @@ function updateActionUI(context) {
       const vol = (mixer.levels && mixer.levels.volumes && mixer.levels.volumes[volCh]) || 128;
       const pct = Math.round((vol / 255) * 100);
       setTitle(context, volCh + "\n" + pct + "%");
+      break;
+
+    case "com.iammrwrath.novaxlr.soundboard":
+      setState(context, 0);
+      setTitle(context, settings.samplePath ? cleanSampleTitle(settings.samplePath) : "Soundboard");
+      break;
+
+    case "com.iammrwrath.novaxlr.sampler": {
+      const bank = settings.bank || "A";
+      const button = settings.button || "TopLeft";
+      const btnState = mixer.sampler && mixer.sampler.banks && mixer.sampler.banks[bank] && mixer.sampler.banks[bank][button];
+      const isPlaying = !!(btnState && btnState.is_playing);
+      const firstSample = btnState && btnState.samples && btnState.samples[0];
+      const title = firstSample ? cleanSampleTitle(firstSample.name) : (bank + "\n" + button);
+      setState(context, isPlaying ? 1 : 0);
+      setTitle(context, title);
+      break;
+    }
+
+    case "com.iammrwrath.novaxlr.stopsounds":
+      setTitle(context, "STOP\nSOUNDS");
       break;
   }
 }

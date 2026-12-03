@@ -4,6 +4,7 @@ mod audio;
 pub mod player;
 pub mod recorder;
 mod ringbuffer;
+pub mod voicelab;
 
 #[cfg(target_os = "linux")]
 mod pulse;

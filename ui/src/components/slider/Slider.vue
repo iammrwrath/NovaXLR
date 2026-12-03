@@ -48,12 +48,12 @@ export default {
     id: {type: Number, default: -1},
     storePath: {type: String, required: true},
 
-    backgroundColour: {type: String, required: false, default: "#161b28"},
-    inputBackgroundColour: {type: String, required: false, default: "#1e2434"},
-    rangeBackgroundColour: {type: String, required: false, default: '#0c0f16'},
-    rangeColour: { type: String, required: false, default: '#0ea5e9' },
-    textColour: {type: String, required: false, default: '#38bdf8' },
-    labelColour: {type: String, required: false, default: '#f8fafc'},
+    backgroundColour: {type: String, required: false, default: "transparent"},
+    inputBackgroundColour: {type: String, required: false, default: "transparent"},
+    rangeBackgroundColour: {type: String, required: false, default: '#0c121e'},
+    rangeColour: { type: String, required: false, default: '#22d3ee' },
+    textColour: {type: String, required: false, default: '#cbd5e1' },
+    labelColour: {type: String, required: false, default: '#cbd5e1'},
 
     title: {type: String, default: ""},
 
@@ -287,17 +287,17 @@ export default {
 <style scoped>
 .sliderBox {
   background-color: v-bind(backgroundColour);
-  min-width: 92px;
+  min-width: 84px;
   max-width: min-content;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  padding: 6px 4px 10px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  border: 1px solid transparent;
+  padding: 4px 4px 6px;
+  box-shadow: none;
   transition: all 0.2s ease;
 }
 
 .sliderBox:hover {
-  border-color: rgba(14, 165, 233, 0.35);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  background-color: rgba(255, 255, 255, 0.03);
+  border-color: rgba(14, 165, 233, 0.28);
 }
 </style>

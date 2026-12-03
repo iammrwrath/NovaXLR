@@ -40,8 +40,8 @@ export default {
     storePath: {type: String, required: true},
     id: {type: String, required: false, default: ""},
 
-    colour: {type: String, required: false, default: "#0ea5e9"},
-    backgroundColour: {type: String, required: false, default: '#171d2c'},
+    colour: {type: String, required: false, default: "#22d3ee"},
+    backgroundColour: {type: String, required: false, default: '#0c121e'},
 
     title: {type: String, required: false, default: ''},
     reportedValue: {type: String, required: false, default: ''}
@@ -177,29 +177,29 @@ export default {
 }
 
 input[type='range']::-webkit-slider-thumb {
-  width: 18px;
-  height: 18px;
-  border-radius: 9px;
-  background: v-bind(colour);
-  border: 2px solid #ffffff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6), 0 0 8px rgba(14, 165, 233, 0.5);
+  width: 14px;
+  height: 22px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #67e8f9 0%, #0ea5e9 100%);
+  border: 1.5px solid #bae6fd;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55), 0 0 12px rgba(56, 189, 248, 0.7);
   -webkit-appearance: none;
   cursor: pointer;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
 input[type='range']::-webkit-slider-thumb:hover {
-  transform: scale(1.15);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.8), 0 0 12px rgba(14, 165, 233, 0.8);
+  transform: scale(1.1);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.75), 0 0 16px rgba(56, 189, 248, 0.9);
 }
 
 input[type='range']::-moz-range-thumb {
-  width: 18px;
-  height: 18px;
-  border-radius: 9px;
-  background: v-bind(colour);
-  border: 2px solid #ffffff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6), 0 0 8px rgba(14, 165, 233, 0.5);
+  width: 14px;
+  height: 22px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #67e8f9 0%, #0ea5e9 100%);
+  border: 1.5px solid #bae6fd;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55), 0 0 12px rgba(56, 189, 248, 0.7);
   cursor: pointer;
 }
 

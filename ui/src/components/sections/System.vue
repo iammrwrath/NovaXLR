@@ -67,11 +67,11 @@ export default {
 .buttons {
   display: flex;
   flex-direction: row;
-  gap: 16px;
+  gap: 12px;
   justify-content: center;
   align-items: stretch;
   flex-wrap: wrap;
-  padding: 8px 4px;
+  padding: 4px 0;
 }
 
 .sys-card {
@@ -79,20 +79,27 @@ export default {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 10px;
-  width: 164px;
+  gap: 8px;
+  width: 146px;
   flex-shrink: 0;
-  padding: 12px;
-  background: rgba(15, 20, 30, 0.7);
+  padding: 14px 10px;
+  background: rgba(12, 18, 30, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 12px;
   box-sizing: border-box;
   min-width: 0;
+  transition: all 0.2s ease;
+}
+
+.sys-card:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35), 0 0 16px rgba(14, 165, 233, 0.2);
+  transform: translateY(-2px);
 }
 
 .sys-card .sub {
-  font-size: 0.75rem;
-  line-height: 1.3;
+  font-size: 0.74rem;
+  line-height: 1.35;
   color: #94a3b8;
 }
 </style>

@@ -8,10 +8,11 @@
           <FileTabs/>
         </div>
         <div class="top-visualiser">
+          <div class="visualiser-title">GoXLR Hardware Visualiser</div>
           <div class="telemetry-hud">
             <div class="chip"><span class="chip-label">Profile</span><span class="chip-value">{{ telemetryProfile() }}</span></div>
             <div class="chip"><span class="chip-label">Mic Profile</span><span class="chip-value">{{ telemetryMicProfile() }}</span></div>
-            <div class="chip"><span class="chip-label">Device</span><span class="chip-value">{{ telemetryDevice() }}</span></div>
+            <div class="chip" :title="telemetryDeviceFull()"><span class="chip-label">Device</span><span class="chip-value">{{ telemetryDevice() }}</span></div>
             <div class="chip"><span class="chip-label">Status</span><span class="chip-value"><span class="status-dot"></span>Connected</span></div>
           </div>
           <div class="visualiser-center" aria-hidden="true">
@@ -46,6 +47,11 @@
         <Tab id="sampler" v-if="!isDeviceMini()" :name="$t('message.navigation.sampler')">
           <ContentContainer>
             <SamplerTab ref="sampler" @on-sample-bank-change="onSampleBankChange"/>
+          </ContentContainer>
+        </Tab>
+        <Tab id="soundboard" name="Soundboard">
+          <ContentContainer>
+            <SoundboardTab/>
           </ContentContainer>
         </Tab>
         <Tab id="lighting" :name="$t('message.navigation.lighting')">
@@ -148,6 +154,7 @@ import EffectsTab from "@/components/sections/EffectsTab.vue";
 import {isDeviceMini} from "@/util/util";
 import LightingTab from "@/components/sections/lighting/LightingTab.vue";
 import SamplerTab from "@/components/sections/SamplerTab.vue";
+import SoundboardTab from "@/components/sections/SoundboardTab.vue";
 import ContentContainer from "@/components/containers/ContentContainer.vue";
 import CenteredContainer from "@/components/containers/CenteredContainer.vue";
 import GoXLRVisualiser from "@/components/visualisation/GoXLRVisualiser.vue";
@@ -170,6 +177,7 @@ export default {
     CenteredContainer,
     ContentContainer,
     SamplerTab,
+    SoundboardTab,
     LightingTab,
     EffectsTab,
     FileTabs,
@@ -224,7 +232,12 @@ export default {
       return (d && d.mic_profile_name) ? d.mic_profile_name : '-';
     },
     telemetryDevice() {
-      return (isDeviceMini() ? 'GoXLR Mini' : 'GoXLR') + ' \u00b7 ' + (store.getActiveSerial() || '');
+      return isDeviceMini() ? 'GoXLR Mini' : 'GoXLR';
+    },
+    telemetryDeviceFull() {
+      const base = isDeviceMini() ? 'GoXLR Mini' : 'GoXLR';
+      const serial = store.getActiveSerial();
+      return serial ? `${base} · ${serial}` : base;
     },
 
     loadLocale() {
@@ -514,19 +527,19 @@ export default {
 .top-row {
   display: flex;
   flex-direction: row;
-  gap: clamp(12px, 1.5vw, 20px);
+  gap: 14px;
   align-items: stretch;
   margin-bottom: 0;
-  padding: clamp(8px, 1.2vh, 14px) clamp(12px, 1.5vw, 20px);
+  padding: 4px 18px 12px;
   width: 100%;
-  height: clamp(230px, 42vh, 460px);
+  height: clamp(220px, 40vh, 420px);
   flex-shrink: 0;
   box-sizing: border-box;
 }
 
 .top-profiles {
-  flex: 0 0 clamp(240px, 24vw, 340px);
-  width: clamp(240px, 24vw, 340px);
+  flex: 0 0 clamp(240px, 23vw, 330px);
+  width: clamp(240px, 23vw, 330px);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -544,13 +557,26 @@ export default {
   align-items: center;
   justify-content: center;
   gap: clamp(12px, 1.5vw, 24px);
-  background: rgba(18, 22, 32, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(18, 25, 38, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 14px;
-  padding: clamp(10px, 1.2vh, 16px) clamp(14px, 1.8vw, 24px);
+  padding: clamp(12px, 1.4vh, 18px) clamp(14px, 1.8vw, 24px);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(10px);
   box-sizing: border-box;
   overflow: hidden;
+}
+
+.visualiser-title {
+  position: absolute;
+  top: 14px;
+  left: 18px;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: #e2e8f0;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  z-index: 2;
 }
 
 .visualiser-center {
@@ -562,6 +588,8 @@ export default {
   height: 100%;
   min-height: 0;
   min-width: 0;
+  padding-top: 14px;
+  box-sizing: border-box;
   order: 1;
 }
 
@@ -572,22 +600,22 @@ export default {
   flex-direction: column;
   align-items: stretch;
   justify-content: center;
-  gap: 6px;
-  max-width: 210px;
-  pointer-events: none;
+  gap: 8px;
+  width: 175px;
+  pointer-events: auto;
 }
 
 .chip {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding: 5px 10px;
-  background: rgba(15, 20, 30, 0.85);
+  align-items: center;
+  text-align: center;
+  gap: 2px;
+  padding: 6px 12px;
+  background: rgba(12, 18, 30, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
+  border-radius: 10px;
   width: 100%;
-  min-width: 130px;
-  max-width: 210px;
   box-sizing: border-box;
   backdrop-filter: blur(8px);
 }
@@ -600,12 +628,16 @@ export default {
 }
 
 .chip-value {
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   font-weight: 600;
-  color: #e2e8f0;
+  color: #f8fafc;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .status-dot {

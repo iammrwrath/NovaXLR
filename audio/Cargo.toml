@@ -14,6 +14,7 @@ repository.workspace = true
 log = { workspace = true }
 anyhow = { workspace = true }
 fancy-regex = { workspace = true }  # Used for Finding Devices
+serde = { workspace = true }
 
 # Symphonia for Audio Decoding.
 symphonia = { version = "0.5.4", features = ["wav", "mp3", "ogg", "flac"] }

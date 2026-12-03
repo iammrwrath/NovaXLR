@@ -17,15 +17,14 @@ export default {
 
 <style scoped>
   .labelText {
-    padding: 10px 4px;
+    padding: 6px 4px 8px;
     color: v-bind(textColour);
 
     height: 18px;
-    font-size: 10pt;
+    font-size: 0.82rem;
+    font-weight: 500;
 
-    text-transform: uppercase;
     text-align: center;
-    font-stretch: condensed;
     white-space: nowrap;
   }
 </style>

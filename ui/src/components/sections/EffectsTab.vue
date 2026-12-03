@@ -17,6 +17,7 @@
       </GroupContainer>
     </div>
     <div class="effects-content-section">
+      <VoiceLabBrowser class="voicelab-section"/>
       <ContentContainer class="effects-grid" :no-left-pad="true">
         <ReverbEffect/>
         <EchoEffect/>
@@ -109,6 +110,7 @@ import GenderEffect from "@/components/sections/effects/GenderEffect.vue";
 import MegaphoneEffect from "@/components/sections/effects/MegaphoneEffect.vue";
 import RobotEffect from "@/components/sections/effects/RobotEffect.vue";
 import HardTuneEffect from "@/components/sections/effects/HardTuneEffect.vue";
+import VoiceLabBrowser from "@/components/sections/effects/VoiceLabBrowser.vue";
 import {EffectPresets} from "@/util/mixerMapping";
 import {store} from "@/store";
 import {websocket} from "@/util/sockets";
@@ -133,6 +135,7 @@ export default {
     ModalInput,
     ModalButton,
     HardTuneEffect,
+    VoiceLabBrowser,
     RobotEffect, MegaphoneEffect, GenderEffect, PitchEffect, EchoEffect, ReverbEffect,
   },
 
@@ -374,13 +377,18 @@ export default {
 }
 
 .effects-content-section {
-  flex: 0 0 auto;
+  flex: 1 1 auto;
   height: auto;
   min-height: 300px;
   min-width: 0;
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
+  gap: 12px;
   align-items: stretch;
+}
+
+.voicelab-section {
+  flex: 0 0 auto;
 }
 
 .effects-grid {

@@ -220,31 +220,37 @@ export default {
 }
 
 .sliderInput input[type=text] {
-  font-family: ui-monospace, "SF Mono", "Cascadia Code", "Segoe UI Mono", monospace;
-  font-weight: 600;
-  font-size: 0.88rem;
-  letter-spacing: 0.02em;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-weight: 500;
+  font-size: 0.85rem;
+  letter-spacing: 0.01em;
 
   background-color: v-bind(backgroundColour);
   color: v-bind(colour);
-  padding: 6px 4px;
+  padding: 4px 4px;
   box-sizing: border-box;
 
   text-align: center;
   border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid transparent;
 
   width: 100%;
 
   background-image: none;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.3);
+  box-shadow: none;
   outline: none;
   transition: all 0.2s ease;
+}
+
+.sliderInput input[type=text]:hover {
+  border-color: rgba(255, 255, 255, 0.1);
+  background-color: rgba(12, 18, 30, 0.5);
 }
 
 .sliderInput input[type=text]:focus {
   border-color: rgba(14, 165, 233, 0.6);
   box-shadow: 0 0 8px rgba(14, 165, 233, 0.3);
-  background-color: rgba(26, 32, 48, 0.9);
+  background-color: rgba(12, 18, 30, 0.9);
+  color: #f8fafc;
 }
 </style>

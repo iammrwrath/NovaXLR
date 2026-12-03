@@ -29,65 +29,61 @@ export default {
 
 <style scoped>
 button.content {
-  width: 135px;
-  min-width: 135px;
-  max-width: 135px;
-  height: 170px;
-  background: #151a26;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  width: 100%;
+  min-width: 110px;
+  height: auto;
+  background: transparent;
+  border-radius: 8px;
+  border: none;
   margin: 0;
-  padding: 0;
-  overflow: hidden;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  padding: 4px 0 0;
+  overflow: visible;
+  box-shadow: none;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
 }
 
 button.content:hover {
-  transform: translateY(-2px);
-  border-color: rgba(14, 165, 233, 0.4);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4), 0 0 16px rgba(14, 165, 233, 0.2);
   cursor: pointer;
 }
 
 button .img-section {
   text-align: center;
-  height: 130px;
-  font-size: 72px;
-  color: #64748b;
+  height: 52px;
+  font-size: 40px;
+  color: #38bdf8;
 
   display: flex;
   justify-content: center;
   align-items: center;
-  transition: color 0.2s ease, background-color 0.2s ease;
+  transition: color 0.2s ease, transform 0.2s ease;
 }
 
 button:hover .img-section {
-  color: #38bdf8;
-  background-color: rgba(14, 165, 233, 0.06);
+  color: #67e8f9;
+  transform: scale(1.06);
 }
 
 button .iconTitle {
-  height: 40px;
-  line-height: 40px;
-  background: #1c2232;
-  color: #e2e8f0;
+  height: auto;
+  line-height: 1.25;
+  background: transparent;
+  color: #38bdf8;
   font-family: inherit;
   font-weight: 600;
-  font-size: 0.82rem;
-  letter-spacing: 0.02em;
+  font-size: 0.88rem;
+  letter-spacing: 0.01em;
   text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding: 0px 6px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-  transition: background-color 0.2s ease;
+  padding: 0 4px;
+  border-top: none;
+  transition: color 0.2s ease;
 }
 
 button:hover .iconTitle {
-  background-color: #232b3e;
-  color: #ffffff;
+  color: #67e8f9;
 }
 
 

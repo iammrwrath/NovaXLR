@@ -228,7 +228,7 @@ export default {
   width: 100%;
   height: 100%;
   gap: 12px;
-  padding: clamp(10px, 1.5vh, 14px) clamp(12px, 2vw, 24px);
+  padding: 0 18px 16px;
   box-sizing: border-box;
   overflow-x: auto;
   overflow-y: auto;
@@ -242,40 +242,44 @@ export default {
   height: auto;
 }
 
-.sections > button:first-child {
-  border-radius: 8px 0 0 8px;
-}
-
-.sections > button:last-child {
-  border-radius: 0 8px 8px 0;
-}
-
 .sections {
-  gap: 2px;
+  gap: 6px;
+  background: rgba(16, 22, 34, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 999px;
+  padding: 4px 6px;
+  width: 100%;
+  max-width: 960px;
+  box-sizing: border-box;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
 }
 
 .button {
-  min-width: 100px;
+  flex: 1 1 0;
+  min-width: 90px;
   padding: 7px 14px;
-  width: fit-content;
   margin-top: 0;
-  color: #cbd5e1;
-  background-color: rgba(22, 27, 39, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #94a3b8;
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
   cursor: pointer;
   font-weight: 500;
+  font-size: 0.88rem;
   transition: all 0.2s ease;
 }
 
 .button:not(.active):hover {
-  background-color: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
 }
 
 .button.active {
-  color: #ffffff;
-  background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%);
-  border-color: rgba(255, 255, 255, 0.25);
-  box-shadow: 0 2px 10px rgba(14, 165, 233, 0.35);
+  color: #081826;
+  font-weight: 600;
+  background: linear-gradient(90deg, #06b6d4 0%, #38bdf8 100%);
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 0 16px rgba(14, 165, 233, 0.45);
 }
 </style>

@@ -26,6 +26,7 @@ pub struct AudioHandler {
 
     last_device_check: Option<Instant>,
     active_streams: EnumMap<SampleBank, EnumMap<SampleButtons, Option<StateManager>>>,
+    soundboard_streams: Vec<AudioPlaybackState>,
 
     process_task: Option<ProcessTask>,
 }
@@ -111,6 +112,7 @@ impl AudioHandler {
 
             last_device_check: None,
             active_streams: EnumMap::default(),
+            soundboard_streams: Vec::new(),
 
             process_task: None,
         };
@@ -131,6 +133,19 @@ impl AudioHandler {
         // when a sample is played back.
         handler.find_device(true);
         Ok(handler)
+    }
+
+    pub fn new_soundboard_only() -> Self {
+        let mut handler = Self {
+            output_device: None,
+            buffered_input: None,
+            last_device_check: None,
+            active_streams: EnumMap::default(),
+            soundboard_streams: Vec::new(),
+            process_task: None,
+        };
+        handler.find_device(true);
+        handler
     }
 
     pub fn update_record_buffer(&mut self, recorder_buffer: u16) -> Result<()> {
@@ -278,6 +293,13 @@ impl AudioHandler {
             }
         }
 
+        // Prune finished soundboard streams..
+        let prev_len = self.soundboard_streams.len();
+        self.soundboard_streams.retain(|s| !s.is_finished());
+        if self.soundboard_streams.len() != prev_len {
+            state_changed = true;
+        }
+
         state_changed
     }
 
@@ -386,6 +408,43 @@ impl AudioHandler {
         }
 
         Ok(())
+    }
+
+    pub async fn play_soundboard(&mut self, audio: AudioFile) -> Result<()> {
+        if self.output_device.is_none() {
+            self.find_device(true);
+        }
+
+        let mut player = Player::new(
+            &audio.file,
+            self.output_device.clone(),
+            audio.fade_on_stop,
+            audio.start_pct,
+            audio.stop_pct,
+            audio.gain,
+        )?;
+
+        let state = player.get_state();
+        let handle = thread::spawn(move || {
+            if let Err(error) = player.play() {
+                warn!("Soundboard Playback Error: {}", error);
+            }
+        });
+
+        self.soundboard_streams.push(AudioPlaybackState {
+            handle: Some(handle),
+            state,
+        });
+
+        Ok(())
+    }
+
+    pub fn stop_soundboard(&mut self) {
+        for stream in &self.soundboard_streams {
+            stream.state.force_stop.store(true, Ordering::Relaxed);
+            stream.state.stopping.store(true, Ordering::Relaxed);
+        }
+        self.soundboard_streams.clear();
     }
 
     pub async fn restart_for_button(

@@ -25,15 +25,15 @@ export default {
 
 <style>
 :root {
-  --bg-app: #090b10;
-  --bg-surface: #111520;
-  --bg-card: #171d2c;
-  --bg-card-hover: #21283c;
+  --bg-app: #070b14;
+  --bg-surface: #0e1523;
+  --bg-card: rgba(18, 25, 38, 0.72);
+  --bg-card-hover: rgba(26, 36, 54, 0.85);
   --accent-blue: #0284c7;
-  --accent-cyan: #0ea5e9;
-  --accent-glow: rgba(14, 165, 233, 0.35);
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-card: rgba(255, 255, 255, 0.06);
+  --accent-cyan: #22d3ee;
+  --accent-glow: rgba(14, 165, 233, 0.45);
+  --border-subtle: rgba(255, 255, 255, 0.09);
+  --border-card: rgba(255, 255, 255, 0.08);
   --text-main: #f8fafc;
   --text-muted: #94a3b8;
   --radius-sm: 6px;
@@ -59,13 +59,13 @@ body {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  background: radial-gradient(circle at 50% 12%, #181e2b 0%, #080a0e 100%);
+  background: radial-gradient(circle at 50% 0%, #141e30 0%, #0a0f1a 55%, #070b14 100%);
 }
 
 #app-content-wrapper {
   flex: 1;
   width: 100%;
-  height: calc(100vh - 38px);
+  height: calc(100vh - 44px);
   min-height: 0;
   overflow: hidden;
   position: relative;

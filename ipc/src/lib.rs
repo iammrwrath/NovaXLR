@@ -139,6 +139,7 @@ pub enum DaemonCommand {
 
     SetSampleGainPct(String, u8),
     ApplySampleChange,
+    CreateSampleFolder(String),
 
     HandleMacOSAggregates(bool),
     ImportOfficialGoXLR(Option<PathBuf>),
@@ -288,6 +289,8 @@ pub enum GoXLRCommand {
     PlaySampleByIndex(SampleBank, SampleButtons, usize),
     PlayNextSample(SampleBank, SampleButtons),
     StopSamplePlayback(SampleBank, SampleButtons),
+    PlaySoundboardFile(String),
+    StopAllSamples,
 
     // Scribbles
     SetScribbleIcon(FaderName, Option<String>),

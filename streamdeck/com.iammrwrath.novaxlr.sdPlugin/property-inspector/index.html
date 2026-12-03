@@ -211,6 +211,39 @@
       <label for="volStep" style="margin-top: 6px;">Keypad Volume Step (%)</label>
       <input type="number" id="volStep" min="1" max="50" value="5">
     </div>
+
+    <!-- Soundboard Clip Action -->
+    <div id="section-soundboard" class="sdpi-item" style="display: none;">
+      <label for="sbFolder">Folder</label>
+      <select id="sbFolder">
+        <option value="ALL">All Folders</option>
+      </select>
+
+      <label for="sbSample" style="margin-top: 6px;">Sound Clip</label>
+      <select id="sbSample">
+        <option value="">-- Loading sounds from NovaXLR --</option>
+      </select>
+      <div class="hint">Sounds come from your NovaXLR Samples folders (e.g. Batman/).</div>
+    </div>
+
+    <!-- Sampler Button Action -->
+    <div id="section-sampler" class="sdpi-item" style="display: none;">
+      <label for="samplerBank">Sampler Bank</label>
+      <select id="samplerBank">
+        <option value="A">Bank A</option>
+        <option value="B">Bank B</option>
+        <option value="C">Bank C</option>
+      </select>
+
+      <label for="samplerButton" style="margin-top: 6px;">Sampler Button</label>
+      <select id="samplerButton">
+        <option value="TopLeft">Top Left</option>
+        <option value="TopRight">Top Right</option>
+        <option value="BottomLeft">Bottom Left</option>
+        <option value="BottomRight">Bottom Right</option>
+      </select>
+      <div class="hint">Automatically shows the assigned sample name on the Stream Deck key.</div>
+    </div>
   </div>
 
   <script>
@@ -255,6 +288,13 @@
         document.getElementById("section-volume").style.display = "flex";
         document.getElementById("volChannel").value = settings.channel || "Music";
         document.getElementById("volStep").value = settings.step || 5;
+      } else if (action.endsWith(".soundboard")) {
+        document.getElementById("section-soundboard").style.display = "flex";
+        document.getElementById("sbFolder").value = settings.sampleFolder || "ALL";
+      } else if (action.endsWith(".sampler")) {
+        document.getElementById("section-sampler").style.display = "flex";
+        document.getElementById("samplerBank").value = settings.bank || "A";
+        document.getElementById("samplerButton").value = settings.button || "TopLeft";
       }
 
       websocket = new WebSocket("ws://127.0.0.1:" + inPort);
@@ -264,7 +304,28 @@
           event: inRegisterEvent,
           uuid: inUUID
         }));
+        websocket.send(JSON.stringify({
+          action: actionInfo.action,
+          event: "sendToPlugin",
+          context: inUUID,
+          payload: { event: "getSamples" }
+        }));
       };
+
+      websocket.onmessage = function (evt) {
+        try {
+          const msg = JSON.parse(evt.data);
+          if (msg.event === "sendToPropertyInspector" && msg.payload && msg.payload.samples) {
+            cachedSamples = msg.payload.samples;
+            populateSoundboardSelects();
+          }
+        } catch (e) {}
+      };
+
+      document.getElementById("sbFolder").addEventListener("change", () => {
+        populateSampleOptions();
+        saveSettings();
+      });
 
       // Wire change listeners to auto-save settings
       const inputs = document.querySelectorAll("input, select");
@@ -272,6 +333,71 @@
         input.addEventListener("change", saveSettings);
         input.addEventListener("keyup", saveSettings);
       });
+    }
+
+    let cachedSamples = [];
+
+    function getFolderFromPath(samplePath) {
+      const norm = samplePath.replace(/\\/g, "/");
+      const idx = norm.lastIndexOf("/");
+      return idx >= 0 ? norm.slice(0, idx) : "";
+    }
+
+    function populateSoundboardSelects() {
+      const folderSelect = document.getElementById("sbFolder");
+      const folders = new Set(["ALL"]);
+      cachedSamples.forEach(s => {
+        const f = getFolderFromPath(s);
+        if (f) folders.add(f);
+        else folders.add("__ROOT__");
+      });
+
+      const desiredFolder = settings.sampleFolder || "ALL";
+      folderSelect.innerHTML = "";
+      folders.forEach(f => {
+        const opt = document.createElement("option");
+        opt.value = f;
+        opt.textContent = f === "ALL" ? "All Folders" : (f === "__ROOT__" ? "Root Folder" : f);
+        folderSelect.appendChild(opt);
+      });
+      folderSelect.value = Array.from(folders).includes(desiredFolder) ? desiredFolder : "ALL";
+      populateSampleOptions();
+    }
+
+    function populateSampleOptions() {
+      const folder = document.getElementById("sbFolder").value;
+      const sampleSelect = document.getElementById("sbSample");
+      sampleSelect.innerHTML = "";
+
+      const filtered = cachedSamples.filter(s => {
+        const f = getFolderFromPath(s);
+        if (folder === "ALL") return true;
+        if (folder === "__ROOT__") return f === "";
+        return f === folder;
+      });
+
+      if (filtered.length === 0) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "-- No sounds in folder --";
+        sampleSelect.appendChild(opt);
+        return;
+      }
+
+      filtered.forEach(s => {
+        const opt = document.createElement("option");
+        opt.value = s;
+        const base = s.split(/[/\\]/).pop() || s;
+        opt.textContent = base.replace(/\.[^/.]+$/, "");
+        sampleSelect.appendChild(opt);
+      });
+
+      if (settings.samplePath && filtered.includes(settings.samplePath)) {
+        sampleSelect.value = settings.samplePath;
+      } else {
+        sampleSelect.value = filtered[0];
+        settings.samplePath = filtered[0];
+      }
     }
 
     function saveSettings() {
@@ -288,6 +414,14 @@
         settings.channel = document.getElementById("volChannel").value;
       }
       settings.step = parseInt(document.getElementById("volStep").value, 10) || 5;
+      if (document.getElementById("section-soundboard").style.display !== "none") {
+        settings.sampleFolder = document.getElementById("sbFolder").value;
+        settings.samplePath = document.getElementById("sbSample").value;
+      }
+      if (document.getElementById("section-sampler").style.display !== "none") {
+        settings.bank = document.getElementById("samplerBank").value;
+        settings.button = document.getElementById("samplerButton").value;
+      }
 
       if (websocket && websocket.readyState === WebSocket.OPEN) {
         websocket.send(JSON.stringify({

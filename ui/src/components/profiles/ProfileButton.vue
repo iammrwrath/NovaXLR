@@ -1,7 +1,7 @@
 <template>
   <div class="button" style="display: flex" :class="{ selected: isSelected }" @click="handleClick">
     <div class="left_side">
-      <span v-show="showCheck" style="width: 20px; display: inline-block; color: #59b1b6">
+      <span v-show="showCheck" class="check_icon">
         <font-awesome-icon :title="$t('message.common.activeProfile')" v-show="isActive" icon="fa-solid fa-check"/>
       </span>
       <span>{{ label }}</span>
@@ -79,11 +79,21 @@ export default {
 }
 
 .selected {
-  background: rgba(14, 165, 233, 0.12);
-  border: 1px solid rgba(14, 165, 233, 0.35);
-  color: #ffffff;
+  background: linear-gradient(90deg, #06b6d4 0%, #38bdf8 100%);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #081826;
   font-weight: 600;
-  box-shadow: 0 0 12px rgba(14, 165, 233, 0.15);
+  box-shadow: 0 0 16px rgba(14, 165, 233, 0.35);
+}
+
+.check_icon {
+  width: 20px;
+  display: inline-block;
+  color: #22d3ee;
+}
+
+.selected .check_icon {
+  color: #081826;
 }
 
 .button:first-child {

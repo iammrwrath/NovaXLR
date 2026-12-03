@@ -2653,6 +2653,47 @@ impl<'a> Device<'a> {
                 self.stop_sample_playback(bank, button).await?;
                 self.update_button_states()?;
             }
+            GoXLRCommand::PlaySoundboardFile(relative_path) => {
+                if relative_path.contains("..")
+                    || relative_path.starts_with('/')
+                    || relative_path.starts_with('\\')
+                {
+                    bail!("Invalid sample path: {}", relative_path);
+                }
+
+                let samples_dir = self.settings.get_samples_directory().await;
+                let full_path = samples_dir.join(&relative_path);
+                if !full_path.exists() {
+                    bail!("Sample file not found: {}", relative_path);
+                }
+
+                let filename = full_path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(&relative_path)
+                    .to_string();
+                let gain_pct = self.settings.get_sample_gain_percent(filename.clone()).await;
+                let audio = AudioFile {
+                    file: full_path,
+                    name: filename,
+                    gain: Some(gain_pct as f64 / 100.0),
+                    start_pct: None,
+                    stop_pct: None,
+                    fade_on_stop: None,
+                };
+
+                let audio_handler = self
+                    .audio_handler
+                    .get_or_insert_with(AudioHandler::new_soundboard_only);
+                audio_handler.play_soundboard(audio).await?;
+            }
+            GoXLRCommand::StopAllSamples => {
+                self.stop_all_samples(true, true).await?;
+                if let Some(audio_handler) = &mut self.audio_handler {
+                    audio_handler.stop_soundboard();
+                }
+                self.update_button_states()?;
+            }
 
             GoXLRCommand::SetScribbleIcon(fader, icon) => {
                 self.profile.set_scribble_icon(fader, icon);

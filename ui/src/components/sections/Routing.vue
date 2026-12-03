@@ -1,15 +1,11 @@
 <template>
   <!-- Lets just draw the table.. -->
   <CenteredContainer>
-    <GroupContainer :label="$t('message.routing.title')">
+    <GroupContainer :title="$t('message.routing.title')" :label="$t('message.routing.title')">
       <table>
         <thead>
-          <tr>
-            <th colspan="2" class="hidden">&nbsp;</th>
-            <th :colspan="InputRouting().length">{{ $t('message.routing.input') }}</th>
-          </tr>
           <tr class="subHeader">
-            <th colspan="2" class="hidden">&nbsp;</th>
+            <th class="output-corner">{{ $t('message.routing.output') }}</th>
             <th v-for="input in InputRouting()" :key="input">{{
               $t(`message.routing.inputs["${input}"]`)
               }}
@@ -17,10 +13,8 @@
           </tr>
         </thead>
         <tr v-for="output in getOutputChannels" :key="output">
-          <th v-if="output === 'Headphones'" class="rotated" :rowspan="getOutputChannels.length">
-            <span>{{ $t('message.routing.output') }}</span></th>
           <SubmixButton :name="output" :display="getOutputString(output)" v-if="submixEnabled()" />
-          <th v-else>{{ getOutputString(output) }}</th>
+          <th v-else class="output-label">{{ getOutputString(output) }}</th>
           <Cell v-for="input in InputRouting()" :key="input" :enabled="isEnabled(output, input)" :output="output"
             :input="input" :orange="isDeviceMix(output, 'B')" @clicked="handleClick"
             :cell-disabled="!canRoute(output, input)" />
@@ -165,55 +159,42 @@ export default {
 <style scoped>
 table {
   color: #e2e8f0;
-  border-spacing: 5px;
+  border-spacing: 6px;
   border-collapse: separate;
   font-family: inherit;
+  width: 100%;
 }
 
 th {
   font-weight: 500;
   font-size: 0.85rem;
-  padding: 8px 10px;
+  padding: 6px 10px;
   border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-thead th:not(.subHeader) {
-  background: rgba(30, 36, 52, 0.9);
-  color: #38bdf8;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  border: none;
+  background: transparent;
 }
 
 thead .subHeader th {
-  background: rgba(22, 27, 39, 0.85);
+  background: transparent;
   min-width: 72px;
-  color: #94a3b8;
-}
-
-tr th {
-  background: rgba(22, 27, 39, 0.85);
   color: #cbd5e1;
-}
-
-.rotated {
-  background: rgba(30, 36, 52, 0.9);
-  color: #38bdf8;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  font-weight: 500;
   text-align: center;
-  width: 20px;
+  padding-bottom: 8px;
 }
 
-.rotated span {
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
+thead .subHeader th.output-corner {
+  color: #64748b;
+  text-align: left;
+  padding-left: 4px;
+  min-width: 110px;
+}
+
+tr th.output-label {
+  background: transparent;
+  color: #cbd5e1;
+  text-align: left;
+  padding-left: 4px;
   white-space: nowrap;
-}
-
-.hidden {
-  background-color: transparent !important;
-  border: none !important;
 }
 </style>

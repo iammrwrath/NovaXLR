@@ -156,11 +156,11 @@ export default {
   display: flex;
   gap: 6px;
   padding: 6px 8px;
-  background: rgba(18, 22, 32, 0.7);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px 12px 0 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  background: rgba(18, 25, 38, 0.72);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 14px 14px 0 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   text-align: left;
   overflow-x: auto;
   flex-shrink: 0;
@@ -174,10 +174,10 @@ export default {
   padding: 7px clamp(10px, 1.2vw, 16px);
   font-size: 0.9rem;
   font-weight: 500;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
   min-width: fit-content;
   flex-shrink: 0;
-  border-radius: 8px;
+  border-radius: 999px;
   color: #94a3b8;
   white-space: nowrap;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
@@ -185,23 +185,23 @@ export default {
 }
 
 .tab button:hover:not(.active) {
-  background-color: rgba(255, 255, 255, 0.05);
+  background-color: rgba(255, 255, 255, 0.06);
   color: #f8fafc;
 }
 
 .tab button.active {
-  background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 50%, #06b6d4 100%);
-  color: #ffffff;
+  background: linear-gradient(90deg, #06b6d4 0%, #38bdf8 100%);
+  color: #081826;
   font-weight: 600;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  box-shadow: 0 4px 14px rgba(14, 165, 233, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 0 16px rgba(14, 165, 233, 0.45);
   text-shadow: none;
 }
 
 .tabs-details {
-  background: rgba(18, 22, 32, 0.6);
+  background: rgba(18, 25, 38, 0.72);
   backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   border-top: 0;
   border-radius: 0 0 14px 14px;
   padding: 12px;
@@ -216,16 +216,21 @@ export default {
   flex-direction: column;
 }
 
-/* Middle Tab Bar & Bottom Stage for the main device tabs */
+/* Floating Pill Tab Bar & Bottom Stage for the main device tabs */
 .device-tabs-component > .tab {
-  border-radius: 0;
-  border-left: 0;
-  border-right: 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  padding: 8px clamp(12px, 1.5vw, 20px);
-  justify-content: safe center;
-  background: rgba(15, 19, 28, 0.85);
+  margin: 0 18px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  padding: 4px 6px;
+  justify-content: space-between;
+  background: rgba(16, 22, 34, 0.78);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.28);
+}
+
+.device-tabs-component > .tab button {
+  flex: 1 1 0;
+  text-align: center;
+  padding: 8px 12px;
 }
 
 .device-tabs-component > .tabs-details {

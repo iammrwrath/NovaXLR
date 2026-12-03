@@ -208,6 +208,61 @@
           "FontSize": 14
         }
       ]
+    },
+    {
+      "Icon": "icons/action-fx",
+      "Name": "Soundboard Clip",
+      "UUID": "com.iammrwrath.novaxlr.soundboard",
+      "Tooltip": "Play a soundboard clip from your NovaXLR Samples folders",
+      "PropertyInspectorPath": "property-inspector/index.html",
+      "SupportedInMultiActions": true,
+      "States": [
+        {
+          "Image": "icons/action-fx",
+          "TitleAlignment": "middle",
+          "FontSize": 13
+        },
+        {
+          "Image": "icons/action-fx-active",
+          "TitleAlignment": "middle",
+          "FontSize": 13
+        }
+      ]
+    },
+    {
+      "Icon": "icons/action-fx",
+      "Name": "Sampler Button",
+      "UUID": "com.iammrwrath.novaxlr.sampler",
+      "Tooltip": "Trigger or stop a GoXLR hardware Sampler button (shows assigned sound name)",
+      "PropertyInspectorPath": "property-inspector/index.html",
+      "SupportedInMultiActions": true,
+      "States": [
+        {
+          "Image": "icons/action-fx",
+          "TitleAlignment": "middle",
+          "FontSize": 13
+        },
+        {
+          "Image": "icons/action-fx-active",
+          "TitleAlignment": "middle",
+          "FontSize": 13
+        }
+      ]
+    },
+    {
+      "Icon": "icons/action-mute",
+      "Name": "Stop All Sounds",
+      "UUID": "com.iammrwrath.novaxlr.stopsounds",
+      "Tooltip": "Stop all playing Soundboard and Sampler clips",
+      "PropertyInspectorPath": "property-inspector/index.html",
+      "SupportedInMultiActions": true,
+      "States": [
+        {
+          "Image": "icons/action-mute-active",
+          "TitleAlignment": "middle",
+          "FontSize": 13
+        }
+      ]
     }
   ]
 }

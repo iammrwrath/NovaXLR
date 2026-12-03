@@ -1,8 +1,8 @@
 <template>
   <td>
     <div @click="clicked" role="checkbox" :aria-valuenow="enabled" :aria-label="`Routing from ${input} to ${output}`"
-         :aria-checked="enabled" tabindex="0" :class="{ disabled: cellDisabled }" :aria-disabled="cellDisabled">
-      <font-awesome-icon v-if="enabled" icon="fa-solid fa-circle-check"/>
+         :aria-checked="enabled" tabindex="0" :class="{ disabled: cellDisabled, active: enabled && !cellDisabled }" :aria-disabled="cellDisabled">
+      <font-awesome-icon v-if="enabled" icon="fa-solid fa-square-check"/>
     </div>
   </td>
 </template>
@@ -24,7 +24,7 @@ export default {
       if (this.orange) {
         return "#f97316";
       }
-      return "#38bdf8";
+      return "#22d3ee";
     }
   },
 
@@ -45,27 +45,33 @@ td {
 
 div {
   text-align: center;
-  font-size: 16px;
+  font-size: 18px;
   color: v-bind(textColour);
-  background-color: #1a2030;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background-color: rgba(12, 18, 30, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 6px;
   margin: 0;
   position: relative;
-  height: 28px;
+  height: 30px;
+  min-width: 56px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
+div.active {
+  border-color: rgba(34, 211, 238, 0.3);
+  background-color: rgba(14, 165, 233, 0.08);
+}
+
 div.disabled {
-  background-color: #11141c;
-  border-color: transparent;
+  background-color: rgba(10, 14, 24, 0.45);
+  border-color: rgba(255, 255, 255, 0.03);
   cursor: not-allowed;
   opacity: 0.35;
 }
 
 div.disabled:hover {
-  background-color: #11141c;
+  background-color: rgba(10, 14, 24, 0.45);
 }
 
 /* Force SVG to center of the Cell */
@@ -77,11 +83,11 @@ div svg {
   right: 0;
   margin: auto;
   text-align: center;
-  filter: drop-shadow(0 0 4px rgba(14, 165, 233, 0.5));
+  filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.65));
 }
 
 div:hover:not(.disabled) {
-  background-color: #242c40;
-  border-color: rgba(14, 165, 233, 0.4);
+  background-color: rgba(24, 34, 54, 0.85);
+  border-color: rgba(34, 211, 238, 0.45);
 }
 </style>

@@ -1,9 +1,9 @@
 <template>
   <header class="titlebar" data-tauri-drag-region @dblclick="handleDoubleClick">
-    <!-- Left: Brand, Version & Active Profile -->
+    <!-- Left: Brand & Version -->
     <div class="titlebar-left" data-tauri-drag-region>
       <div class="brand-logo" data-tauri-drag-region>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
           <path d="M12 2L2 7L12 12L22 7L12 2Z" fill="url(#brand-grad)" />
           <path d="M2 17L12 22L22 17" stroke="url(#brand-grad)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
           <path d="M2 12L12 17L22 12" stroke="url(#brand-grad)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -19,11 +19,6 @@
       <button class="version-chip" @click="openUpdates" title="Check for updates">
         v{{ currentVersion }}
       </button>
-
-      <div v-if="activeProfileName" class="active-profile-badge" data-tauri-drag-region title="Active Profile">
-        <span class="active-dot"></span>
-        <span class="profile-name">{{ activeProfileName }}</span>
-      </div>
     </div>
 
     <!-- Center: Window Drag Zone -->
@@ -31,8 +26,13 @@
       <span class="drag-handle-hint" data-tauri-drag-region></span>
     </div>
 
-    <!-- Right: Update Pill & Window Controls -->
+    <!-- Right: Active Profile Pill, Update Pill & Window Controls -->
     <div class="titlebar-right">
+      <div v-if="activeProfileName" class="active-profile-badge" data-tauri-drag-region title="Active Profile">
+        <span class="active-dot"></span>
+        <span class="profile-name">{{ activeProfileName }}</span>
+      </div>
+
       <button v-if="store.appUpdate && store.appUpdate.available" class="update-alert-chip" @click="openUpdates">
         <font-awesome-icon icon="fa-solid fa-cloud-arrow-down" class="update-chip-icon" />
         <span>Update Available</span>
@@ -179,14 +179,14 @@ export default {
 
 <style scoped>
 .titlebar {
-  height: 38px;
+  height: 44px;
   width: 100%;
-  background: linear-gradient(180deg, #131824 0%, #0c1017 100%);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: transparent;
+  border-bottom: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 0 0 14px;
+  padding: 0 0 0 18px;
   box-sizing: border-box;
   user-select: none;
   flex-shrink: 0;
@@ -207,20 +207,20 @@ export default {
 
 .brand-name {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.6px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
   color: #f8fafc;
 }
 
 .version-chip {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   color: #94a3b8;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
-  border-radius: 10px;
-  padding: 2px 8px;
+  border-radius: 999px;
+  padding: 2px 9px;
   cursor: pointer;
   transition: all 0.2s;
 }
@@ -234,26 +234,27 @@ export default {
 .active-profile-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  background: rgba(16, 185, 129, 0.08);
-  border: 1px solid rgba(16, 185, 129, 0.25);
-  border-radius: 12px;
-  padding: 2px 10px;
-  font-size: 11px;
-  color: #e2e8f0;
+  gap: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12px;
+  color: #f8fafc;
+  margin-right: 4px;
 }
 
 .active-dot {
-  width: 6px;
-  height: 6px;
-  background-color: #10b981;
+  width: 7px;
+  height: 7px;
+  background-color: #22c55e;
   border-radius: 50%;
-  box-shadow: 0 0 6px rgba(16, 185, 129, 0.8);
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.85);
 }
 
 .profile-name {
-  font-weight: 600;
-  color: #34d399;
+  font-weight: 500;
+  color: #f8fafc;
 }
 
 .titlebar-center {

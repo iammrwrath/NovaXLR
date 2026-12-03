@@ -72,7 +72,7 @@ export default {
 .wrapper {
   display: flex;
   flex-direction: row;
-  border-radius: 6px;
+  border-radius: 8px;
   overflow: hidden;
   transition: all 0.15s ease;
 }
@@ -111,19 +111,19 @@ label {
 }
 
 :slotted(.right_side.selected > *) {
-  color: #ffffff;
+  color: #081826;
 }
 
 .right_side.selected {
-  background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%);
-  color: #ffffff;
+  background: linear-gradient(90deg, #06b6d4 0%, #38bdf8 100%);
+  color: #081826;
 }
 
 label.selected {
-  background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%);
-  color: #ffffff;
+  background: linear-gradient(90deg, #06b6d4 0%, #38bdf8 100%);
+  color: #081826;
   font-weight: 600;
-  box-shadow: 0 2px 8px rgba(14, 165, 233, 0.35);
+  box-shadow: 0 0 14px rgba(14, 165, 233, 0.35);
 }
 
 label:not(.selected):focus-within {

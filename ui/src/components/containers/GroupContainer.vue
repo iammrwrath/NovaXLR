@@ -54,7 +54,6 @@ export default {
 <template>
   <div class="container" :role="role" :aria-label="label || title || ''">
     <div class="group-header" v-if="(title !== '' && title !== undefined) || $slots.right">
-      <div class="header-spacer" :style="{ width: rightWidth }" />
       <div v-if="title !== '' && title !== undefined" class="title" role="heading" :aria-level="level">
         {{ title }}
       </div>
@@ -78,20 +77,20 @@ export default {
 .container {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   flex: 0 0 auto;
   height: auto;
   min-width: 0;
   box-sizing: border-box;
   overflow: visible;
 
-  padding: 12px v-bind(sidePadding) 16px;
+  padding: 14px v-bind(sidePadding) 16px;
 
-  background: rgba(22, 27, 39, 0.75);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 12px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
-  backdrop-filter: blur(8px);
+  background: rgba(18, 25, 38, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 14px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(10px);
 }
 
 .group-header {
@@ -100,12 +99,9 @@ export default {
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
   flex-shrink: 0;
-}
-
-.header-spacer {
-  flex-shrink: 0;
+  gap: 12px;
 }
 
 .title {
@@ -114,9 +110,9 @@ export default {
   font-size: 0.85rem;
   font-weight: 600;
   letter-spacing: 0.08em;
-  text-align: center;
+  text-align: left;
   text-transform: uppercase;
-  padding: 4px 8px;
+  padding: 2px 0;
 }
 
 .content {
