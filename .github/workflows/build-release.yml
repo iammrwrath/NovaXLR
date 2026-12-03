@@ -166,11 +166,11 @@ jobs:
           }
 
       - name: "Build NSIS Packages"
-        uses: joncloud/makensis-action@publish
-        with:
-          additional-plugin-paths: ${{ github.workspace }}/NSIS_Plugins
-          script-file: goxlr-utility/ci/nsis/goxlr-utility.nsi
-          arguments: "/DPRODUCT_VERSION=${{ needs.get_version.outputs.version }}${{ env.SUFFIX }}"
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "goxlr-utility\ci\Output" | Out-Null
+          Copy-Item -Force "${{ github.workspace }}\NSIS_Plugins\x86-unicode\nsis_tauri_utils.dll" "C:\Program Files (x86)\NSIS\Plugins\x86-unicode\"
+          makensis "/DPRODUCT_VERSION=${{ needs.get_version.outputs.version }}${{ env.SUFFIX }}" goxlr-utility\ci\nsis\goxlr-utility.nsi
 
       - name: "Sign Windows Installer"
         shell: pwsh

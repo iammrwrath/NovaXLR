@@ -373,8 +373,8 @@ Section "MainSection" SEC01
     File "..\..\target\release\goxlr-defaults.exe"
     File "..\..\target\release\goxlr-launcher.exe"
     File "..\..\target\release\goxlr-utility-ui.exe"
-    File "..\..\target\release\SAAPI64.dll"
-    File "..\..\target\release\nvdaControllerClient64.dll"
+    File /nonfatal "..\..\target\release\SAAPI64.dll"
+    File /nonfatal "..\..\target\release\nvdaControllerClient64.dll"
     File "..\..\LICENSE"
     File "..\..\LICENSE-3RD-PARTY"
 
