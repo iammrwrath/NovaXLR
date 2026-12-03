@@ -152,7 +152,14 @@ jobs:
         run: |
           if (-not $env:CERT_BASE64) { Write-Host "No signing cert configured, skipping."; exit 0 }
           $certPath = "$env:TEMP\codesign.pfx"
-          [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:CERT_BASE64))
+          $clean = $env:CERT_BASE64 -replace '\s+', ''
+          try {
+            $bytes = [Convert]::FromBase64String($clean)
+          } catch {
+            Write-Warning "WINDOWS_CERT_BASE64 is not valid base64; skipping signing."
+            exit 0
+          }
+          [IO.File]::WriteAllBytes($certPath, $bytes)
           $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
           Get-ChildItem "goxlr-utility\target\release\goxlr-*.exe" | ForEach-Object {
             & $signtool sign /f $certPath /p $env:CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $_.FullName
@@ -171,8 +178,8 @@ jobs:
           CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
           CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: |
-          if (-not $env:CERT_BASE64) { Write-Host "No signing cert configured, skipping."; exit 0 }
           $certPath = "$env:TEMP\codesign.pfx"
+          if (-not $env:CERT_BASE64 -or -not (Test-Path $certPath)) { Write-Host "No valid signing cert available, skipping."; exit 0 }
           $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
           Get-ChildItem "goxlr-utility\ci\Output\*.exe" | ForEach-Object {
             & $signtool sign /f $certPath /p $env:CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $_.FullName
