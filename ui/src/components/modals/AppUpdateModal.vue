@@ -129,12 +129,23 @@ export default {
   computed: {
     store() {
       return store;
+    },
+    daemonVersion() {
+      return store.daemonVersion();
     }
   },
 
   watch: {
     'store.appUpdate.modalOpenTrigger'() {
       this.openModal();
+    },
+    daemonVersion(newVal) {
+      if (newVal) {
+        store.syncAppUpdateStatus();
+        if (!store.appUpdate.checkedOnce) {
+          store.checkAppUpdate();
+        }
+      }
     }
   },
 
@@ -153,7 +164,7 @@ export default {
     },
 
     getInstalledVersion() {
-      return store.daemonVersion() || "1.2.8";
+      return store.daemonVersion() || "";
     },
 
     downloadUpdate() {

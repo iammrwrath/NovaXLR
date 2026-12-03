@@ -230,12 +230,21 @@ export const store = reactive({
         this.appUpdate.modalOpenTrigger++;
     },
 
+    syncAppUpdateStatus() {
+        const current = this.daemonVersion();
+        if (!current) return;
+        this.appUpdate.currentVersion = current;
+        if (this.appUpdate.latestVersion) {
+            this.appUpdate.available = this.isVersionOutdated(current, this.appUpdate.latestVersion);
+        }
+    },
+
     async checkAppUpdate() {
         if (this.appUpdate.checking) return;
         this.appUpdate.checking = true;
         this.appUpdate.error = null;
         try {
-            const current = this.daemonVersion() || "1.2.8";
+            const current = this.daemonVersion() || "";
             this.appUpdate.currentVersion = current;
             const res = await fetch("https://api.github.com/repos/iammrwrath/NovaXLR/releases");
             if (!res.ok) {
@@ -272,7 +281,11 @@ export const store = reactive({
                         : [];
 
                     // Compare versions
-                    this.appUpdate.available = this.isVersionOutdated(current, latestVer);
+                    const latestCurrent = this.daemonVersion() || current;
+                    this.appUpdate.currentVersion = latestCurrent;
+                    this.appUpdate.available = latestCurrent
+                        ? this.isVersionOutdated(latestCurrent, latestVer)
+                        : false;
                 }
             }
             this.appUpdate.checkedOnce = true;
