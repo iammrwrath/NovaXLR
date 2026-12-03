@@ -216,6 +216,28 @@ export default {
   flex-direction: column;
 }
 
+/* FileTabs header (Profiles / Samples / Presets) */
+.file-tabs-component > .tab {
+  padding: 10px 14px 8px;
+  gap: 8px;
+  background: rgba(18, 25, 38, 0.72);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.file-tabs-component > .tab button {
+  padding: 4px 10px;
+  font-size: 0.85rem;
+  border-radius: 6px;
+  color: #94a3b8;
+}
+
+.file-tabs-component > .tab button.active {
+  background: rgba(56, 189, 248, 0.14);
+  color: #f8fafc;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: none;
+}
+
 /* Floating Pill Tab Bar & Bottom Stage for the main device tabs */
 .device-tabs-component > .tab {
   margin: 0 18px 12px;
@@ -241,8 +263,8 @@ export default {
   padding: 0;
   overflow: auto;
   display: flex;
-  align-items: safe center;
-  justify-content: safe center;
+  align-items: stretch;
+  justify-content: flex-start;
   background: transparent;
   box-shadow: none;
   backdrop-filter: none;

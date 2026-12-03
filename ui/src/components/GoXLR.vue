@@ -653,10 +653,10 @@ export default {
 .config-grid {
   display: flex !important;
   flex-direction: row;
-  gap: 16px;
-  width: auto;
+  gap: 14px;
+  width: 100%;
   height: auto;
-  min-height: 300px;
+  min-height: 0;
   align-items: stretch !important;
   justify-content: safe center;
 }

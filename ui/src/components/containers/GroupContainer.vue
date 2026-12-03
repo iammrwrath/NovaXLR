@@ -120,7 +120,7 @@ export default {
   flex-direction: row;
   gap: 12px;
   justify-content: space-evenly;
-  align-items: stretch;
+  align-items: flex-start;
   flex: 1 1 auto;
 
   min-height: 0;

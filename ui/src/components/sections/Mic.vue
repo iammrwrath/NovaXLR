@@ -46,11 +46,11 @@ export default {
   display: flex;
   flex-direction: row;
   width: 100%;
-  height: 100%;
+  height: auto;
   min-height: 0;
-  padding: clamp(10px, 1.5vh, 16px) clamp(12px, 2vw, 24px);
-  gap: 16px;
-  align-items: safe center;
+  padding: 2px 18px 16px;
+  gap: 14px;
+  align-items: flex-start;
   justify-content: safe center;
   overflow-x: auto;
   overflow-y: auto;

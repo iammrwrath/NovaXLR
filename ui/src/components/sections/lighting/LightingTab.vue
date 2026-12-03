@@ -223,12 +223,12 @@ export default {
 .lighting-stage {
   display: flex;
   flex-direction: column;
-  align-items: safe center;
-  justify-content: safe center;
+  align-items: stretch;
+  justify-content: flex-start;
   width: 100%;
-  height: 100%;
+  height: auto;
   gap: 12px;
-  padding: 0 18px 16px;
+  padding: 2px 18px 16px;
   box-sizing: border-box;
   overflow-x: auto;
   overflow-y: auto;
@@ -236,9 +236,9 @@ export default {
 
 .lighting-content {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: safe center;
-  min-height: 260px;
+  min-height: 0;
   height: auto;
 }
 
@@ -249,7 +249,7 @@ export default {
   border-radius: 999px;
   padding: 4px 6px;
   width: 100%;
-  max-width: 960px;
+  max-width: none;
   box-sizing: border-box;
   backdrop-filter: blur(10px);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);

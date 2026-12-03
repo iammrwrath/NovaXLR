@@ -2,7 +2,7 @@
   <CenteredContainer class="mixer-grid">
     <MixAssignment v-if="submixEnabled()"/>
 
-    <GroupContainer v-if="!submixEnabled()" :title="$t('message.mixer.inputs' )">
+    <GroupContainer v-if="!submixEnabled()" class="mixer-inputs" :title="$t('message.mixer.inputs' )">
       <template v-if="isSubMixSupported()" #right>
         <label for="submix_enabled">{{ $t('message.mixer.submix' )}}</label>
         <input id="submix_enabled" type="checkbox" :checked="submixEnabled()" @change="setSubmixEnabled"/>
@@ -13,7 +13,7 @@
               :store-path="getStorePath(item)" @value-changed="valueChange"
       />
     </GroupContainer>
-    <GroupContainer v-else :title="$t('message.mixer.inputs')">
+    <GroupContainer v-else class="mixer-inputs" :title="$t('message.mixer.inputs')">
       <template v-if="isSubMixSupported()" #right>
         <label for="submix_enabled">{{ $t('message.mixer.submix' )}}</label>
         <input id="submix_enabled" type="checkbox" :checked="submixEnabled()" @change="setSubmixEnabled"/>
@@ -28,7 +28,7 @@
       />
     </GroupContainer>
 
-    <GroupContainer :title="$t('message.mixer.outputs')" @expando-clicked="isVisible = !isVisible"
+    <GroupContainer class="mixer-outputs" :title="$t('message.mixer.outputs')" @expando-clicked="isVisible = !isVisible"
                     :expanded="isVisible">
       <Slider v-for="item in outputMixer" :key=item :id=channelNames.indexOf(item)
               :title="getChannelName(item)" :slider-min-value=0 :slider-max-value=255 :text-min-value=0
@@ -212,12 +212,22 @@ export default {
 .mixer-grid {
   display: flex !important;
   flex-direction: row;
-  gap: 16px !important;
-  width: auto;
+  gap: 14px !important;
+  width: 100%;
   height: auto;
-  min-height: 290px;
+  min-height: 0;
   align-items: stretch !important;
   justify-content: safe center;
+}
+
+.mixer-inputs {
+  flex: 2 1 0;
+  min-width: 0;
+}
+
+.mixer-outputs {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 label {

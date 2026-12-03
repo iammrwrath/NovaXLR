@@ -1,5 +1,5 @@
 <template>
-  <div class="button" style="display: flex" :class="{ selected: isSelected }" @click="handleClick">
+  <div class="button" style="display: flex" :class="{ selected: isSelected, active: isActive }" @click="handleClick">
     <div class="left_side">
       <span v-show="showCheck" class="check_icon">
         <font-awesome-icon :title="$t('message.common.activeProfile')" v-show="isActive" icon="fa-solid fa-check"/>
@@ -73,12 +73,18 @@ export default {
   transition: all 0.15s ease;
 }
 
-.button:hover:not(.selected) {
-  background-color: rgba(255, 255, 255, 0.04);
+.button:hover:not(.active):not(.selected) {
+  background-color: rgba(255, 255, 255, 0.05);
   color: #f8fafc;
 }
 
-.selected {
+.selected:not(.active) {
+  background: rgba(14, 165, 233, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: #f8fafc;
+}
+
+.active {
   background: linear-gradient(90deg, #06b6d4 0%, #38bdf8 100%);
   border: 1px solid rgba(255, 255, 255, 0.28);
   color: #081826;
@@ -92,7 +98,7 @@ export default {
   color: #22d3ee;
 }
 
-.selected .check_icon {
+.active .check_icon {
   color: #081826;
 }
 

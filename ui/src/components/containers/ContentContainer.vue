@@ -22,17 +22,17 @@ export default {
 .container {
   display: flex;
   flex-direction: row;
-  align-items: stretch;
+  align-items: flex-start;
   justify-content: safe center;
   gap: 14px;
 
   flex: 1 1 auto;
   width: 100%;
-  height: 100%;
+  height: auto;
   min-width: 0;
   min-height: 0;
   box-sizing: border-box;
-  padding: 0 18px 16px;
+  padding: 2px 18px 16px;
 
   overflow-x: auto;
   overflow-y: auto;
