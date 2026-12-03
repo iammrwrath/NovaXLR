@@ -61,6 +61,8 @@ struct AppUpdateProgress {
 #[derive(serde::Deserialize)]
 struct AppUpdateInstallRequest {
     download_url: String,
+    #[serde(default)]
+    asset_urls: Vec<String>,
 }
 
 #[derive(Debug, Default)]
@@ -553,12 +555,47 @@ async fn get_app_update_status(app_data: Data<RwLock<AppData>>) -> HttpResponse 
     HttpResponse::Ok().json(state)
 }
 
+#[cfg(target_os = "linux")]
+fn select_update_url(download_url: &str, asset_urls: &[String]) -> Result<String> {
+    let find_ext = |ext: &str, exclude: Option<&str>| {
+        asset_urls
+            .iter()
+            .map(|u| u.trim())
+            .find(|u| u.ends_with(ext) && exclude.is_none_or(|ex| !u.contains(ex)))
+            .map(str::to_string)
+    };
+
+    let selected = if std::path::Path::new("/usr/bin/dpkg").exists() {
+        find_ext(".deb", None).or_else(|| {
+            let trimmed = download_url.trim();
+            trimmed.ends_with(".deb").then(|| trimmed.to_string())
+        })
+    } else if std::path::Path::new("/usr/bin/zypper").exists() {
+        find_ext(".suse.rpm", None).or_else(|| find_ext(".rpm", None))
+    } else if std::path::Path::new("/usr/bin/rpm").exists() {
+        find_ext(".rpm", Some(".suse.rpm")).or_else(|| find_ext(".rpm", None))
+    } else {
+        find_ext(".deb", None).or_else(|| find_ext(".rpm", None))
+    };
+
+    selected.ok_or_else(|| anyhow!("No compatible Linux package (.deb/.rpm) found in release"))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn select_update_url(download_url: &str, asset_urls: &[String]) -> Result<String> {
+    let _ = asset_urls;
+    Ok(download_url.trim().to_string())
+}
+
 #[post("/api/app-update/install")]
 async fn install_app_update(
     body: web::Json<AppUpdateInstallRequest>,
     app_data: Data<RwLock<AppData>>,
 ) -> HttpResponse {
-    let download_url = body.download_url.trim().to_string();
+    let download_url = match select_update_url(&body.download_url, &body.asset_urls) {
+        Ok(url) => url,
+        Err(e) => return HttpResponse::BadRequest().body(e.to_string()),
+    };
     let allowed = download_url.starts_with("https://github.com/iammrwrath/NovaXLR/")
         || download_url.starts_with("https://objects.githubusercontent.com/");
     if !allowed {
@@ -608,7 +645,14 @@ async fn perform_app_update(
         state.total_bytes = total_bytes;
     }
 
-    let installer_path = env::temp_dir().join("NovaXLR-Update.exe");
+    let filename = if download_url.ends_with(".deb") {
+        "NovaXLR-Update.deb"
+    } else if download_url.ends_with(".rpm") {
+        "NovaXLR-Update.rpm"
+    } else {
+        "NovaXLR-Update.exe"
+    };
+    let installer_path = env::temp_dir().join(filename);
     let mut file = File::create(&installer_path)?;
     let mut downloaded: u64 = 0;
     let mut stream = response.bytes_stream();
@@ -640,10 +684,41 @@ async fn perform_app_update(
         Ok(())
     }
 
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "linux")]
+    {
+        let path_str = installer_path
+            .to_str()
+            .ok_or_else(|| anyhow!("Invalid installer path"))?;
+        if std::path::Path::new("/usr/bin/pkexec").exists() {
+            let args: Vec<&str> = if filename.ends_with(".deb") {
+                if std::path::Path::new("/usr/bin/apt-get").exists() {
+                    vec!["apt-get", "install", "-y", path_str]
+                } else {
+                    vec!["dpkg", "-i", path_str]
+                }
+            } else if std::path::Path::new("/usr/bin/zypper").exists() {
+                vec!["zypper", "--non-interactive", "install", path_str]
+            } else if std::path::Path::new("/usr/bin/dnf").exists() {
+                vec!["dnf", "install", "-y", path_str]
+            } else {
+                vec!["rpm", "-Uvh", path_str]
+            };
+            if std::process::Command::new("pkexec")
+                .args(&args)
+                .spawn()
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
+        open::that(&installer_path)?;
+        Ok(())
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
         Err(anyhow!(
-            "Direct installer execution is only supported on Windows"
+            "Direct installer execution is only supported on Windows and Linux"
         ))
     }
 }

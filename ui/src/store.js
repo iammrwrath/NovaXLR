@@ -39,6 +39,7 @@ export const store = reactive({
         releaseNotes: "",
         releaseUrl: "https://github.com/iammrwrath/NovaXLR/releases",
         downloadUrl: "",
+        assetUrls: [],
         error: null,
         modalOpenTrigger: 0,
         installing: false,
@@ -266,6 +267,9 @@ export const store = reactive({
                         downloadUrl = `https://github.com/iammrwrath/NovaXLR/releases/download/v${latestVer}/NovaXLR-${latestVer}.exe`;
                     }
                     this.appUpdate.downloadUrl = downloadUrl;
+                    this.appUpdate.assetUrls = Array.isArray(latest.assets)
+                        ? latest.assets.map(a => a.browser_download_url).filter(Boolean)
+                        : [];
 
                     // Compare versions
                     this.appUpdate.available = this.isVersionOutdated(current, latestVer);
@@ -281,7 +285,7 @@ export const store = reactive({
     },
 
     async installAppUpdate() {
-        if (this.appUpdate.installing || !this.appUpdate.downloadUrl) {
+        if (this.appUpdate.installing || (!this.appUpdate.downloadUrl && this.appUpdate.assetUrls.length === 0)) {
             return;
         }
 
@@ -295,7 +299,10 @@ export const store = reactive({
             const res = await fetch(`${baseUrl}api/app-update/install`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ download_url: this.appUpdate.downloadUrl }),
+                body: JSON.stringify({
+                    download_url: this.appUpdate.downloadUrl,
+                    asset_urls: this.appUpdate.assetUrls,
+                }),
             });
             if (!res.ok) {
                 const msg = await res.text();
