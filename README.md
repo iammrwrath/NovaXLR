@@ -29,8 +29,6 @@
 
 ---
 
-## ⚠️ Project Status & Known Issues
-
 ## 🎛️ Overview
 
 **NovaXLR** is a modernized, next-generation audio mixer and routing controller suite for **TC-Helicon GoXLR** and **GoXLR Mini** devices on Windows. Engineered for streamers, content creators, and audio power users, NovaXLR delivers studio-grade control with a sleek Obsidian dark aesthetic, true full-window dynamic responsiveness, and native Elgato Stream Deck integration.
