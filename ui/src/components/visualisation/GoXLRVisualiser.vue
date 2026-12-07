@@ -694,8 +694,7 @@ export default {
   max-height: 100% !important;
   max-width: 100% !important;
   height: 100% !important;
-  width: auto !important;
-  object-fit: contain;
+  width: 100% !important;
 }
 #goxlr-visualiser #Logo { color: v-bind("computeAccentColour()"); }
 
