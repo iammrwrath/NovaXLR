@@ -407,7 +407,22 @@ impl ProfileAdapter {
 
         let mut icon_path = None;
         if let Some(file) = scribble.icon_file() {
-            icon_path = Some(path.join(file));
+            let direct = path.join(&file);
+            if direct.exists() {
+                icon_path = Some(direct);
+            } else {
+                let normalized = file.replace('\\', "/");
+                if let Some(basename) = Path::new(&normalized).file_name() {
+                    let fallback = path.join(basename);
+                    if fallback.exists() {
+                        icon_path = Some(fallback);
+                    } else {
+                        icon_path = Some(direct);
+                    }
+                } else {
+                    icon_path = Some(direct);
+                }
+            }
         }
 
         get_scribble(

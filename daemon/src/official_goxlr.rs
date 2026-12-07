@@ -482,13 +482,25 @@ pub async fn import_official_goxlr(
         );
     }
 
-    // D. Import Icons (*.png, *.jpg, *.jpeg, *.gif)
+    // D. Import Icons (*.png, *.jpg, *.jpeg, *.gif, *.bmp, *.webp)
+    #[cfg(windows)]
+    {
+        for prog_icons in [
+            PathBuf::from(r"C:\Program Files (x86)\TC-Helicon\GOXLR\Icons"),
+            PathBuf::from(r"C:\Program Files\TC-Helicon\GOXLR\Icons"),
+        ] {
+            if prog_icons.exists() && !icon_dirs.contains(&prog_icons) {
+                icon_dirs.push(prog_icons);
+            }
+        }
+    }
+
     for dir in &icon_dirs {
         summary.icons += copy_files_with_extensions(
             dir,
             &paths.icons,
             &paths.backups,
-            &["png", "jpg", "jpeg", "gif"],
+            &["png", "jpg", "jpeg", "gif", "bmp", "webp"],
             is_non_empty,
         );
     }
