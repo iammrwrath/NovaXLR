@@ -151,7 +151,7 @@ fn create_text_image(text: &str) -> Result<DynamicImage> {
 
     draw_text_mut(
         &mut image,
-        Rgba::from([0, 0, 0, 0]),
+        Rgba::from([0, 0, 0, 255]),
         0,
         0,
         scale,
