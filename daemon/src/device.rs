@@ -2698,6 +2698,14 @@ impl<'a> Device<'a> {
                 self.update_button_states()?;
             }
             GoXLRCommand::SetVoiceLabPreset(preset_id) => {
+                if preset_id != "clean" {
+                    let _ = self.profile.set_routing(
+                        goxlr_types::InputDevice::Samples,
+                        goxlr_types::OutputDevice::ChatMic,
+                        false,
+                    );
+                    let _ = self.apply_routing(goxlr_types::InputDevice::Samples).await;
+                }
                 if self.audio_handler.is_none() {
                     self.audio_handler = Some(AudioHandler::new_soundboard_only());
                 }
@@ -2706,6 +2714,14 @@ impl<'a> Device<'a> {
                 }
             }
             GoXLRCommand::SetVoiceLabEnabled(enabled) => {
+                if enabled {
+                    let _ = self.profile.set_routing(
+                        goxlr_types::InputDevice::Samples,
+                        goxlr_types::OutputDevice::ChatMic,
+                        false,
+                    );
+                    let _ = self.apply_routing(goxlr_types::InputDevice::Samples).await;
+                }
                 if self.audio_handler.is_none() {
                     self.audio_handler = Some(AudioHandler::new_soundboard_only());
                 }

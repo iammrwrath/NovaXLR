@@ -1983,7 +1983,7 @@ checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
 name = "goxlr-audio"
-version = "1.2.19"
+version = "1.2.20"
 dependencies = [
  "anyhow",
  "cpal",
@@ -2001,7 +2001,7 @@ dependencies = [
 
 [[package]]
 name = "goxlr-client"
-version = "1.2.19"
+version = "1.2.20"
 dependencies = [
  "anyhow",
  "clap",
@@ -2016,7 +2016,7 @@ dependencies = [
 
 [[package]]
 name = "goxlr-daemon"
-version = "1.2.19"
+version = "1.2.20"
 dependencies = [
  "actix-cors",
  "actix-multipart",
@@ -2088,7 +2088,7 @@ dependencies = [
 
 [[package]]
 name = "goxlr-defaults"
-version = "1.2.19"
+version = "1.2.20"
 dependencies = [
  "clap",
  "include_dir",
@@ -2096,7 +2096,7 @@ dependencies = [
 
 [[package]]
 name = "goxlr-initialiser"
-version = "1.2.19"
+version = "1.2.20"
 dependencies = [
  "anyhow",
  "block",
@@ -2107,7 +2107,7 @@ dependencies = [
 
 [[package]]
 name = "goxlr-ipc"
-version = "1.2.19"
+version = "1.2.20"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2124,7 +2124,7 @@ dependencies = [
 
 [[package]]
 name = "goxlr-launcher"
-version = "1.2.19"
+version = "1.2.20"
 dependencies = [
  "anyhow",
  "goxlr-ipc",
@@ -2138,7 +2138,7 @@ dependencies = [
 
 [[package]]
 name = "goxlr-profile-loader"
-version = "1.2.19"
+version = "1.2.20"
 dependencies = [
  "anyhow",
  "enum-map",
@@ -2154,7 +2154,7 @@ dependencies = [
 
 [[package]]
 name = "goxlr-scribbles"
-version = "1.2.19"
+version = "1.2.20"
 dependencies = [
  "ab_glyph",
  "anyhow",
@@ -2165,7 +2165,7 @@ dependencies = [
 
 [[package]]
 name = "goxlr-types"
-version = "1.2.19"
+version = "1.2.20"
 dependencies = [
  "clap",
  "derivative",
@@ -2177,7 +2177,7 @@ dependencies = [
 
 [[package]]
 name = "goxlr-usb"
-version = "1.2.19"
+version = "1.2.20"
 dependencies = [
  "anyhow",
  "byteorder",

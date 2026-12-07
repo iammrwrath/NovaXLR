@@ -173,10 +173,14 @@ fn run_worker(
                     .or_else(|| {
                         host.input_devices().ok()?.find(|d| {
                             d.name()
-                                .map(|n| {
-                                    let low = n.to_lowercase();
-                                    low.contains("chat mic") || low.contains("broadcast stream mix")
-                                })
+                                .map(|n| n.to_lowercase().contains("chat mic"))
+                                .unwrap_or(false)
+                        })
+                    })
+                    .or_else(|| {
+                        host.input_devices().ok()?.find(|d| {
+                            d.name()
+                                .map(|n| n.to_lowercase().contains("broadcast stream mix"))
                                 .unwrap_or(false)
                         })
                     })
@@ -221,7 +225,7 @@ fn run_worker(
                 let out_channels = out_config.channels() as usize;
                 let sample_rate = out_config.sample_rate().0 as f32;
 
-                let ring = SpscRb::<f32>::new(48000);
+                let ring = SpscRb::<f32>::new(2048);
                 let producer = ring.producer();
                 let consumer = ring.consumer();
 
@@ -245,6 +249,9 @@ fn run_worker(
                 let proc_params = Arc::clone(&params);
                 let mut processor = VoiceLabProcessor::new(sample_rate);
                 let mut sample_buf = [0.0f32; 1];
+                let mut last_sample = 0.0f32;
+                let mut fade_gain = 0.0f32;
+                let fade_step = 1.0f32 / (sample_rate * 0.015).max(1.0);
 
                 let out_stream = out_dev.build_output_stream(
                     &out_config.into(),
@@ -257,11 +264,15 @@ fn run_worker(
                         }
                         for frame in data.chunks_mut(out_channels) {
                             let raw = if consumer.read(&mut sample_buf).unwrap_or(0) > 0 {
-                                sample_buf[0]
+                                last_sample = sample_buf[0];
+                                last_sample
                             } else {
-                                0.0
+                                last_sample *= 0.98;
+                                last_sample
                             };
-                            let processed = processor.process_sample(raw);
+                            fade_gain = (fade_gain + fade_step).min(1.0);
+                            let processed =
+                                (processor.process_sample(raw) * fade_gain).clamp(-0.92, 0.92);
                             for ch in frame.iter_mut() {
                                 *ch = processed;
                             }
