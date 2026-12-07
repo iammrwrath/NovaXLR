@@ -8,6 +8,8 @@ Unicode True
 !define PRODUCT_WEBSITE "https://github.com/iammrwrath/NovaXLR/"
 !define PRODUCT_UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
 !define PRODUCT_REGKEY "Software\NovaXLR"
+; Official TC-Helicon GoXLR Driver archive URL (5.12.0 is officially supported; 5.72.0: https://cdn-media.empowertribe.com/85af9507cf00c1509e3b4335e4c90580/TC-HELICON_GoXLR_v5.72.0_2024-12-13.zip)
+!define GOXLR_DRIVER_URL "https://cdn-media.empowertribe.com/a353e36c48234454b71192db695cc09c/TC-Helicon_GoXLR_Driver_5.12.zip"
 
 ; Basic Modern User Interface 2 Setup..
 !include "MUI2.nsh"
@@ -108,15 +110,19 @@ DEFAULT_NOT_FOUND:
 
 ERROR_REG:
     # Registry Entry was missing and file not in default location, driver not installed.
-    MessageBox MB_OK|MB_ICONSTOP  "The GoXLR Driver was not found, please ensure it is installed."
-    Goto END
+    StrCpy $DriverInstalled 0
+    MessageBox MB_OK|MB_ICONEXCLAMATION "The GoXLR Driver was not found. You can choose to download and install it during setup."
+    Goto END_NO_DRIVER
 
 ERROR_DEFAULT:
     # Registry Entry found, file not present at registry location nor at default location
+    StrCpy $DriverInstalled 0
     MessageBox MB_OK|MB_ICONSTOP  "Unable to locate the GoXLR Driver, there may be an issue with your installation."
     Abort
 
 END:
+StrCpy $DriverInstalled 1
+END_NO_DRIVER:
 ClearErrors
 
 FunctionEnd
@@ -135,6 +141,7 @@ var UseAppRegSet
 var UseAppReg
 
 var WebViewInstalled
+var DriverInstalled
 
 !macro GetRegKeys un
     Function ${un}GetRegKeys
@@ -218,8 +225,12 @@ Function PerformActions
     !insertmacro INSTALLOPTIONS_WRITE "post-install.ini" "Field 2" "State" $AutoStartReg
 
     USE_APP:
-        StrCmp $UseAppRegSet 1 0 END
+        StrCmp $UseAppRegSet 1 0 DRIVER_CHECK
         !insertmacro INSTALLOPTIONS_WRITE "post-install.ini" "Field 3" "State" $UseAppReg
+
+    DRIVER_CHECK:
+        StrCmp $DriverInstalled 0 0 END
+        !insertmacro INSTALLOPTIONS_WRITE "post-install.ini" "Field 4" "State" "1"
 
     END:
     !insertmacro INSTALLOPTIONS_DISPLAY "post-install.ini"
@@ -228,8 +239,10 @@ FunctionEnd
 Function PerformActionsLeave
     var /GLOBAL AUTO_START
     var /GLOBAL USE_APP
+    var /GLOBAL INSTALL_DRIVERS
     !insertmacro INSTALLOPTIONS_READ $AUTO_START "post-install.ini" "Field 2" "State"
     !insertmacro INSTALLOPTIONS_READ $USE_APP "post-install.ini" "Field 3" "State"
+    !insertmacro INSTALLOPTIONS_READ $INSTALL_DRIVERS "post-install.ini" "Field 4" "State"
 FunctionEnd
 
 Function IsUtilRunning
@@ -349,12 +362,33 @@ Function InstallVCRuntime
 	ClearErrors
 FunctionEnd
 
+Function InstallGoXLRDrivers
+    DetailPrint "Downloading GoXLR Drivers..."
+    SetOutPath "$TEMP"
+    Delete "$TEMP\GoXLR-Driver-Setup.zip"
+    RMDir /r "$TEMP\GoXLR-Driver-Setup"
+
+    nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri \"${GOXLR_DRIVER_URL}\" -OutFile \"$TEMP\GoXLR-Driver-Setup.zip\"; Expand-Archive -Path \"$TEMP\GoXLR-Driver-Setup.zip\" -DestinationPath \"$TEMP\GoXLR-Driver-Setup\" -Force; $exe = Get-ChildItem -Path \"$TEMP\GoXLR-Driver-Setup\" -Filter *.exe -Recurse | Select-Object -First 1; if ($exe) { Start-Process -FilePath $exe.FullName -Wait } else { exit 1 }"'
+    Pop $0
+    ${IfNot} $0 == 0
+        DetailPrint "Failed to download or run GoXLR Drivers (exit code $0). Continuing without driver installation."
+    ${EndIf}
+
+    Delete "$TEMP\GoXLR-Driver-Setup.zip"
+    RMDir /r "$TEMP\GoXLR-Driver-Setup"
+    ClearErrors
+FunctionEnd
+
 Section "MainSection" SEC01
     Call StopUtility
     Call CleanOldInstaller
 
     ; Make sure the Visual C++ Runtime is installed (TODO: Only on first install)
     Call InstallVCRuntime
+
+    ${If} $INSTALL_DRIVERS == 1
+        Call InstallGoXLRDrivers
+    ${EndIf}
 
 	; Make sure WebView2 is installed..
 	${If} $USE_APP == 1
