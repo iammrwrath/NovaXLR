@@ -79,6 +79,8 @@ ShowUnInstDetails show
 !insertmacro MUI_LANGUAGE "English"
 
 
+var DriverInstalled
+
 Function DoInit
 ${If} ${RunningX64}
 ${Else}
@@ -141,7 +143,6 @@ var UseAppRegSet
 var UseAppReg
 
 var WebViewInstalled
-var DriverInstalled
 
 !macro GetRegKeys un
     Function ${un}GetRegKeys
