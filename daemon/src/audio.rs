@@ -27,6 +27,7 @@ pub struct AudioHandler {
     last_device_check: Option<Instant>,
     active_streams: EnumMap<SampleBank, EnumMap<SampleButtons, Option<StateManager>>>,
     soundboard_streams: Vec<AudioPlaybackState>,
+    voicelab: goxlr_audio::voicelab::engine::VoiceLabEngine,
 
     process_task: Option<ProcessTask>,
 }
@@ -113,6 +114,7 @@ impl AudioHandler {
             last_device_check: None,
             active_streams: EnumMap::default(),
             soundboard_streams: Vec::new(),
+            voicelab: goxlr_audio::voicelab::engine::VoiceLabEngine::new(),
 
             process_task: None,
         };
@@ -142,6 +144,7 @@ impl AudioHandler {
             last_device_check: None,
             active_streams: EnumMap::default(),
             soundboard_streams: Vec::new(),
+            voicelab: goxlr_audio::voicelab::engine::VoiceLabEngine::new(),
             process_task: None,
         };
         handler.find_device(true);
@@ -445,6 +448,22 @@ impl AudioHandler {
             stream.state.stopping.store(true, Ordering::Relaxed);
         }
         self.soundboard_streams.clear();
+    }
+
+    pub fn set_voicelab_preset(&mut self, preset_id: &str) -> Result<()> {
+        self.voicelab.set_preset(preset_id)
+    }
+
+    pub fn set_voicelab_enabled(&mut self, enabled: bool) -> Result<()> {
+        self.voicelab.set_enabled(enabled)
+    }
+
+    pub fn set_voicelab_devices(
+        &mut self,
+        input: Option<String>,
+        output: Option<String>,
+    ) -> Result<()> {
+        self.voicelab.set_devices(input, output)
     }
 
     pub async fn restart_for_button(

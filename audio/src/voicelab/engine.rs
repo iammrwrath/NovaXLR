@@ -1,0 +1,313 @@
+use std::sync::mpsc::{self, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+
+use anyhow::{Result, anyhow};
+
+use super::VoiceLabParams;
+use super::presets::builtin_presets;
+
+enum EngineCommand {
+    Start,
+    Stop,
+    Shutdown,
+}
+
+/// Real-time software VoiceLab audio engine that routes live microphone audio
+/// through [`super::VoiceLabProcessor`] on a dedicated worker thread.
+pub struct VoiceLabEngine {
+    params: Arc<Mutex<VoiceLabParams>>,
+    devices: Arc<Mutex<(Option<String>, Option<String>)>>,
+    tx: Sender<EngineCommand>,
+    worker: Option<JoinHandle<()>>,
+}
+
+impl Default for VoiceLabEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl std::fmt::Debug for VoiceLabEngine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("VoiceLabEngine").finish_non_exhaustive()
+    }
+}
+
+impl VoiceLabEngine {
+    pub fn new() -> Self {
+        let params = Arc::new(Mutex::new(VoiceLabParams::default()));
+        let devices = Arc::new(Mutex::new((None, None)));
+        let (tx, rx) = mpsc::channel::<EngineCommand>();
+
+        let worker_params = Arc::clone(&params);
+        let worker_devices = Arc::clone(&devices);
+        let worker = thread::Builder::new()
+            .name("novaxlr-voicelab".to_string())
+            .spawn(move || {
+                run_worker(rx, worker_params, worker_devices);
+            })
+            .ok();
+
+        Self {
+            params,
+            devices,
+            tx,
+            worker,
+        }
+    }
+
+    pub fn set_preset(&mut self, preset_id: &str) -> Result<()> {
+        let preset = builtin_presets()
+            .into_iter()
+            .find(|p| p.id == preset_id)
+            .ok_or_else(|| anyhow!("Unknown VoiceLab preset: {preset_id}"))?;
+        let enabled = preset.params.enabled;
+        {
+            let mut guard = self
+                .params
+                .lock()
+                .map_err(|_| anyhow!("VoiceLab params lock poisoned"))?;
+            *guard = preset.params;
+        }
+        if enabled {
+            let _ = self.tx.send(EngineCommand::Start);
+        } else {
+            let _ = self.tx.send(EngineCommand::Stop);
+        }
+        Ok(())
+    }
+
+    pub fn set_enabled(&mut self, enabled: bool) -> Result<()> {
+        {
+            let mut guard = self
+                .params
+                .lock()
+                .map_err(|_| anyhow!("VoiceLab params lock poisoned"))?;
+            guard.enabled = enabled;
+        }
+        if enabled {
+            let _ = self.tx.send(EngineCommand::Start);
+        } else {
+            let _ = self.tx.send(EngineCommand::Stop);
+        }
+        Ok(())
+    }
+
+    pub fn set_devices(
+        &mut self,
+        input_name: Option<String>,
+        output_name: Option<String>,
+    ) -> Result<()> {
+        let should_restart = {
+            let mut dev_guard = self
+                .devices
+                .lock()
+                .map_err(|_| anyhow!("VoiceLab devices lock poisoned"))?;
+            *dev_guard = (input_name, output_name);
+            self.params.lock().map(|p| p.enabled).unwrap_or(false)
+        };
+        if should_restart {
+            let _ = self.tx.send(EngineCommand::Start);
+        }
+        Ok(())
+    }
+
+    pub fn stop(&mut self) {
+        let _ = self.tx.send(EngineCommand::Stop);
+    }
+}
+
+impl Drop for VoiceLabEngine {
+    fn drop(&mut self) {
+        let _ = self.tx.send(EngineCommand::Shutdown);
+        if let Some(handle) = self.worker.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn run_worker(
+    rx: mpsc::Receiver<EngineCommand>,
+    params: Arc<Mutex<VoiceLabParams>>,
+    devices: Arc<Mutex<(Option<String>, Option<String>)>>,
+) {
+    use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+    use log::{info, warn};
+    use rb::{RB, RbConsumer, RbProducer, SpscRb};
+
+    use super::VoiceLabProcessor;
+
+    let mut active_streams: Option<(cpal::Stream, cpal::Stream)> = None;
+
+    while let Ok(cmd) = rx.recv() {
+        match cmd {
+            EngineCommand::Stop => {
+                if active_streams.take().is_some() {
+                    info!("VoiceLab software DSP stream stopped");
+                }
+            }
+            EngineCommand::Shutdown => {
+                drop(active_streams.take());
+                break;
+            }
+            EngineCommand::Start => {
+                // Stop any existing streams before starting fresh
+                active_streams = None;
+
+                let (input_pref, output_pref) =
+                    devices.lock().map(|g| g.clone()).unwrap_or((None, None));
+
+                let host = cpal::default_host();
+
+                let input_device = input_pref
+                    .as_deref()
+                    .and_then(|name| {
+                        host.input_devices().ok()?.find(|d| {
+                            d.name()
+                                .map(|n| n.to_lowercase().contains(&name.to_lowercase()))
+                                .unwrap_or(false)
+                        })
+                    })
+                    .or_else(|| {
+                        host.input_devices().ok()?.find(|d| {
+                            d.name()
+                                .map(|n| {
+                                    let low = n.to_lowercase();
+                                    low.contains("chat mic") || low.contains("broadcast stream mix")
+                                })
+                                .unwrap_or(false)
+                        })
+                    })
+                    .or_else(|| host.default_input_device());
+
+                let output_device = output_pref
+                    .as_deref()
+                    .and_then(|name| {
+                        host.output_devices().ok()?.find(|d| {
+                            d.name()
+                                .map(|n| n.to_lowercase().contains(&name.to_lowercase()))
+                                .unwrap_or(false)
+                        })
+                    })
+                    .or_else(|| {
+                        host.output_devices().ok()?.find(|d| {
+                            d.name()
+                                .map(|n| {
+                                    let low = n.to_lowercase();
+                                    low.contains("sample") || low.contains("music")
+                                })
+                                .unwrap_or(false)
+                        })
+                    })
+                    .or_else(|| host.default_output_device());
+
+                let (Some(in_dev), Some(out_dev)) = (input_device, output_device) else {
+                    warn!("VoiceLab: could not find input or output audio device");
+                    continue;
+                };
+
+                let Ok(in_config) = in_dev.default_input_config() else {
+                    warn!("VoiceLab: failed to get default input config");
+                    continue;
+                };
+                let Ok(out_config) = out_dev.default_output_config() else {
+                    warn!("VoiceLab: failed to get default output config");
+                    continue;
+                };
+
+                let in_channels = in_config.channels() as usize;
+                let out_channels = out_config.channels() as usize;
+                let sample_rate = out_config.sample_rate().0 as f32;
+
+                let ring = SpscRb::<f32>::new(48000);
+                let producer = ring.producer();
+                let consumer = ring.consumer();
+
+                let in_stream = in_dev.build_input_stream(
+                    &in_config.into(),
+                    move |data: &[f32], _: &cpal::InputCallbackInfo| {
+                        if in_channels == 0 {
+                            return;
+                        }
+                        for frame in data.chunks(in_channels) {
+                            let mono: f32 = frame.iter().copied().sum::<f32>() / in_channels as f32;
+                            let _ = producer.write(&[mono]);
+                        }
+                    },
+                    move |err| {
+                        warn!("VoiceLab input stream error: {err}");
+                    },
+                    None,
+                );
+
+                let proc_params = Arc::clone(&params);
+                let mut processor = VoiceLabProcessor::new(sample_rate);
+                let mut sample_buf = [0.0f32; 1];
+
+                let out_stream = out_dev.build_output_stream(
+                    &out_config.into(),
+                    move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
+                        if out_channels == 0 {
+                            return;
+                        }
+                        if let Ok(guard) = proc_params.try_lock() {
+                            processor.set_params(guard.clone());
+                        }
+                        for frame in data.chunks_mut(out_channels) {
+                            let raw = if consumer.read(&mut sample_buf).unwrap_or(0) > 0 {
+                                sample_buf[0]
+                            } else {
+                                0.0
+                            };
+                            let processed = processor.process_sample(raw);
+                            for ch in frame.iter_mut() {
+                                *ch = processed;
+                            }
+                        }
+                    },
+                    move |err| {
+                        warn!("VoiceLab output stream error: {err}");
+                    },
+                    None,
+                );
+
+                match (in_stream, out_stream) {
+                    (Ok(in_s), Ok(out_s)) => {
+                        if let Err(e) = in_s.play() {
+                            warn!("VoiceLab failed to start input stream: {e}");
+                            continue;
+                        }
+                        if let Err(e) = out_s.play() {
+                            warn!("VoiceLab failed to start output stream: {e}");
+                            continue;
+                        }
+                        info!(
+                            "VoiceLab software DSP active: '{}' -> '{}' ({} Hz)",
+                            in_dev.name().unwrap_or_else(|_| "unknown".into()),
+                            out_dev.name().unwrap_or_else(|_| "unknown".into()),
+                            sample_rate
+                        );
+                        active_streams = Some((in_s, out_s));
+                    }
+                    (Err(e), _) => warn!("VoiceLab failed to build input stream: {e}"),
+                    (_, Err(e)) => warn!("VoiceLab failed to build output stream: {e}"),
+                }
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn run_worker(
+    rx: mpsc::Receiver<EngineCommand>,
+    _params: Arc<Mutex<VoiceLabParams>>,
+    _devices: Arc<Mutex<(Option<String>, Option<String>)>>,
+) {
+    while let Ok(cmd) = rx.recv() {
+        if matches!(cmd, EngineCommand::Shutdown) {
+            break;
+        }
+    }
+}

@@ -2697,6 +2697,30 @@ impl<'a> Device<'a> {
                 }
                 self.update_button_states()?;
             }
+            GoXLRCommand::SetVoiceLabPreset(preset_id) => {
+                if self.audio_handler.is_none() {
+                    self.audio_handler = Some(AudioHandler::new_soundboard_only());
+                }
+                if let Some(audio_handler) = &mut self.audio_handler {
+                    audio_handler.set_voicelab_preset(&preset_id)?;
+                }
+            }
+            GoXLRCommand::SetVoiceLabEnabled(enabled) => {
+                if self.audio_handler.is_none() {
+                    self.audio_handler = Some(AudioHandler::new_soundboard_only());
+                }
+                if let Some(audio_handler) = &mut self.audio_handler {
+                    audio_handler.set_voicelab_enabled(enabled)?;
+                }
+            }
+            GoXLRCommand::SetVoiceLabDevices(input, output) => {
+                if self.audio_handler.is_none() {
+                    self.audio_handler = Some(AudioHandler::new_soundboard_only());
+                }
+                if let Some(audio_handler) = &mut self.audio_handler {
+                    audio_handler.set_voicelab_devices(input, output)?;
+                }
+            }
 
             GoXLRCommand::SetScribbleIcon(fader, icon) => {
                 self.profile.set_scribble_icon(fader, icon);

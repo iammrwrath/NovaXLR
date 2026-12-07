@@ -15,14 +15,19 @@
           </button>
         </div>
 
-        <button
-          type="button"
-          class="reset-btn"
-          :disabled="isApplying || !hasActiveDevice"
-          @click="resetToClean"
-        >
-          Reset / Clean
-        </button>
+        <div class="voicelab-actions">
+          <span v-if="isMiniDevice" class="software-dsp-pill" title="Processed live via NovaXLR Software DSP">
+            Software DSP
+          </span>
+          <button
+            type="button"
+            class="reset-btn"
+            :disabled="isApplying || !hasActiveDevice"
+            @click="resetToClean"
+          >
+            Reset / Clean
+          </button>
+        </div>
       </div>
 
       <div class="voicelab-grid">
@@ -50,6 +55,7 @@
 import GroupContainer from "@/components/containers/GroupContainer.vue";
 import { store } from "@/store";
 import { websocket } from "@/util/sockets";
+import { isDeviceMini } from "@/util/util";
 import {
   VOICELAB_CATEGORIES,
   VOICELAB_PRESETS,
@@ -75,6 +81,10 @@ export default {
       return Boolean(store.getActiveSerial());
     },
 
+    isMiniDevice() {
+      return isDeviceMini();
+    },
+
     filteredPresets() {
       if (this.selectedCategory === "All") {
         return this.presets.filter((p) => p.id !== "clean");
@@ -92,7 +102,13 @@ export default {
 
       this.isApplying = true;
       try {
-        await applyHardwareVoicePreset(websocket, serial, preset);
+        if (isDeviceMini()) {
+          await websocket.send_command(serial, {
+            SetVoiceLabPreset: preset.id,
+          });
+        } else {
+          await applyHardwareVoicePreset(websocket, serial, preset);
+        }
         this.activePresetId = preset.id;
         store.setAccessibilityNotification(
           "polite",
@@ -131,6 +147,23 @@ export default {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.voicelab-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.software-dsp-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: #38bdf8;
+  background: rgba(14, 165, 233, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 999px;
+  padding: 3px 10px;
+  letter-spacing: 0.02em;
 }
 
 .voicelab-categories {

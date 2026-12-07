@@ -292,6 +292,11 @@ pub enum GoXLRCommand {
     PlaySoundboardFile(String),
     StopAllSamples,
 
+    // Software VoiceLab DSP
+    SetVoiceLabPreset(String),
+    SetVoiceLabEnabled(bool),
+    SetVoiceLabDevices(Option<String>, Option<String>),
+
     // Scribbles
     SetScribbleIcon(FaderName, Option<String>),
     SetScribbleText(FaderName, String),
