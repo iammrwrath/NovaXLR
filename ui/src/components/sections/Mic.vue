@@ -70,7 +70,7 @@ export default {
 }
 
 .mic-content-section {
-  flex: 0 0 auto;
+  flex: 1 1 auto;
   height: 100%;
   min-height: 0;
   min-width: 0;

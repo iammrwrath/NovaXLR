@@ -17,7 +17,7 @@
         <font-awesome-icon icon="fa-solid fa-folder" />
       </button>
     </div>
-    <div style="height: 220px; display: flex; flex-direction: column;">
+    <div style="flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 10px;">
       <ProfileManager ref="manager" :profile-list="getProfileList()" :active-profile="getActiveProfile()"
                       :menu-list="getMenuList()" @new-profile="newProfile" @load-profile="loadProfile"
                       @save-profile="saveProfile" @save-profile-as="saveProfileAs"
@@ -184,11 +184,15 @@ export default {
 
 <style scoped>
 .profile-border {
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 14px;
   overflow: hidden;
-  background-color: #111520;
+  background: rgba(18, 25, 38, 0.72);
+  backdrop-filter: blur(10px);
   width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
 }
 
