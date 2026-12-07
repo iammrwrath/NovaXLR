@@ -22,13 +22,13 @@ export default {
 .container {
   display: flex;
   flex-direction: row;
-  align-items: flex-start;
+  align-items: stretch;
   justify-content: safe center;
   gap: 14px;
 
   flex: 1 1 auto;
   width: 100%;
-  height: auto;
+  height: 100%;
   min-width: 0;
   min-height: 0;
   box-sizing: border-box;

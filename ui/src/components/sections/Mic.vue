@@ -46,11 +46,11 @@ export default {
   display: flex;
   flex-direction: row;
   width: 100%;
-  height: auto;
+  height: 100%;
   min-height: 0;
   padding: 2px 18px 16px;
   gap: 14px;
-  align-items: flex-start;
+  align-items: stretch;
   justify-content: safe center;
   overflow-x: auto;
   overflow-y: auto;
@@ -60,8 +60,8 @@ export default {
 .mic-profiles-section {
   flex: 0 0 clamp(210px, 18vw, 250px);
   width: clamp(210px, 18vw, 250px);
-  height: auto;
-  min-height: 300px;
+  height: 100%;
+  min-height: 0;
   padding: 0;
   box-sizing: border-box;
   overflow: visible;
@@ -71,8 +71,8 @@ export default {
 
 .mic-content-section {
   flex: 0 0 auto;
-  height: auto;
-  min-height: 300px;
+  height: 100%;
+  min-height: 0;
   min-width: 0;
   display: flex;
   flex-direction: row;

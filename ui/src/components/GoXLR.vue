@@ -532,8 +532,8 @@ export default {
   margin-bottom: 0;
   padding: 4px 18px 12px;
   width: 100%;
-  height: clamp(220px, 40vh, 420px);
-  flex-shrink: 0;
+  flex: 1 1 0;
+  min-height: 220px;
   box-sizing: border-box;
 }
 
@@ -686,7 +686,7 @@ export default {
 }
 
 .device-tabs-component {
-  flex: 1;
+  flex: 1 1 0;
   min-height: 0;
   display: flex;
   flex-direction: column;

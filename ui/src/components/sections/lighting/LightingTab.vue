@@ -226,7 +226,7 @@ export default {
   align-items: stretch;
   justify-content: flex-start;
   width: 100%;
-  height: auto;
+  height: 100%;
   gap: 12px;
   padding: 2px 18px 16px;
   box-sizing: border-box;
@@ -236,7 +236,8 @@ export default {
 
 .lighting-content {
   display: flex;
-  align-items: flex-start;
+  flex: 1 1 0;
+  align-items: stretch;
   justify-content: safe center;
   min-height: 0;
   height: auto;
