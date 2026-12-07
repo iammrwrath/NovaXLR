@@ -530,12 +530,27 @@ pub async fn spawn_usb_handler(
                                             summary.profiles, summary.mic_profiles, summary.presets, summary.icons, summary.samples
                                         );
 
-                                        for device in devices.values_mut() {
-                                            if let Some(ref profile_name) = summary.active_profile
+                                        for (serial, device) in devices.iter_mut() {
+                                            let target_profile = match summary.active_profile {
+                                                Some(ref p) => Some(p.clone()),
+                                                None if summary.profiles > 0 => {
+                                                    settings.get_device_profile_name(serial).await
+                                                }
+                                                None => None,
+                                            };
+                                            if let Some(profile_name) = target_profile
                                                 && let Err(e) = device.perform_command(GoXLRCommand::LoadProfile(profile_name.clone(), true)).await {
                                                     warn!("Could not load imported active profile {}: {}", profile_name, e);
                                                 }
-                                            if let Some(ref mic_profile_name) = summary.active_mic_profile
+
+                                            let target_mic = match summary.active_mic_profile {
+                                                Some(ref m) => Some(m.clone()),
+                                                None if summary.mic_profiles > 0 => {
+                                                    settings.get_device_mic_profile_name(serial).await
+                                                }
+                                                None => None,
+                                            };
+                                            if let Some(mic_profile_name) = target_mic
                                                 && let Err(e) = device.perform_command(GoXLRCommand::LoadMicProfile(mic_profile_name.clone(), true)).await {
                                                     warn!("Could not load imported active mic profile {}: {}", mic_profile_name, e);
                                                 }
