@@ -241,9 +241,11 @@ Function PerformActionsLeave
     var /GLOBAL AUTO_START
     var /GLOBAL USE_APP
     var /GLOBAL INSTALL_DRIVERS
+    var /GLOBAL INSTALL_STREAMDECK
     !insertmacro INSTALLOPTIONS_READ $AUTO_START "post-install.ini" "Field 2" "State"
     !insertmacro INSTALLOPTIONS_READ $USE_APP "post-install.ini" "Field 3" "State"
     !insertmacro INSTALLOPTIONS_READ $INSTALL_DRIVERS "post-install.ini" "Field 4" "State"
+    !insertmacro INSTALLOPTIONS_READ $INSTALL_STREAMDECK "post-install.ini" "Field 5" "State"
 FunctionEnd
 
 Function IsUtilRunning
@@ -380,6 +382,23 @@ Function InstallGoXLRDrivers
     ClearErrors
 FunctionEnd
 
+Function InstallStreamDeckPlugin
+    DetailPrint "Installing Elgato Stream Deck Plugin..."
+    SetShellVarContext current
+    RMDir /r "$APPDATA\Elgato\StreamDeck\Plugins\com.iammrwrath.novaxlr.sdPlugin"
+    SetOutPath "$APPDATA\Elgato\StreamDeck\Plugins\com.iammrwrath.novaxlr.sdPlugin"
+    File /r "..\..\streamdeck\com.iammrwrath.novaxlr.sdPlugin\*.*"
+
+    IfFileExists "$PROGRAMFILES64\Elgato\StreamDeck\StreamDeck.exe" 0 SD_DONE
+        nsExec::Exec 'taskkill.exe /F /IM StreamDeck.exe'
+        Pop $0
+        ${If} $0 == 0
+            ExecShell "" "$PROGRAMFILES64\Elgato\StreamDeck\StreamDeck.exe" "--runinbk" SW_HIDE
+        ${EndIf}
+    SD_DONE:
+    ClearErrors
+FunctionEnd
+
 Section "MainSection" SEC01
     Call StopUtility
     Call CleanOldInstaller
@@ -440,6 +459,9 @@ Section "MainSection" SEC01
         nsExec::Exec "$INSTDIR\goxlr-utility-ui.exe --remove"
 
     POST_OPTION:
+    ${If} $INSTALL_STREAMDECK == 1
+        Call InstallStreamDeckPlugin
+    ${EndIf}
 SectionEnd
 
 Section -Post
@@ -480,6 +502,7 @@ Section Uninstall
   SetShellVarContext current
   Delete "$SMPROGRAMS\Startup\${PRODUCT_NAME}.lnk"
   Delete "$SMPROGRAMS\Startup\GoXLR Utility.lnk"
+  RMDir /r "$APPDATA\Elgato\StreamDeck\Plugins\com.iammrwrath.novaxlr.sdPlugin"
 
   DeleteRegKey HKLM64 "${PRODUCT_UNINST_KEY}"
   DeleteRegKey HKLM64 "${PRODUCT_REGKEY}"

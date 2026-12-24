@@ -33,9 +33,17 @@ Source: "..\target\release\SAAPI64.dll";                  DestDir: "{app}";     
 Source: "..\target\release\nvdaControllerClient64.dll";   DestDir: "{app}";       DestName: "nvdaControllerClient64.dll"
 Source: "..\LICENSE";                                     DestDir: "{app}";       DestName: "LICENSE"
 Source: "..\LICENSE-3RD-PARTY";                           DestDir: "{app}";       DestName: "LICENSE-3RD-PARTY"
+Source: "..\streamdeck\com.iammrwrath.novaxlr.sdPlugin\*"; DestDir: "{userappdata}\Elgato\StreamDeck\Plugins\com.iammrwrath.novaxlr.sdPlugin"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: InstallStreamDeck
+
+[InstallDelete]
+Type: filesandordirs; Name: "{userappdata}\Elgato\StreamDeck\Plugins\com.iammrwrath.novaxlr.sdPlugin"; Tasks: InstallStreamDeck
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{userappdata}\Elgato\StreamDeck\Plugins\com.iammrwrath.novaxlr.sdPlugin"
 
 [Tasks]
 Name: StartOnLogin; Description: Automatically start NovaXLR on Login
+Name: InstallStreamDeck; Description: Install Elgato Stream Deck Plugin
 
 [Icons]
 Name: "{group}\NovaXLR"; Filename: "{app}\goxlr-launcher.exe";
@@ -105,5 +113,23 @@ begin
   if CurPageID = SecondLicensePage.ID then
   begin
     CheckLicense2Accepted(nil);
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  StreamDeckExe: string;
+  ResultCode: Integer;
+begin
+  if (CurStep = ssPostInstall) and WizardIsTaskSelected('InstallStreamDeck') then
+  begin
+    StreamDeckExe := ExpandConstant('{autopf}\Elgato\StreamDeck\StreamDeck.exe');
+    if FileExists(StreamDeckExe) then
+    begin
+      if Exec('taskkill.exe', '/F /IM StreamDeck.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) then
+      begin
+        ShellExec('', StreamDeckExe, '--runinbk', '', SW_HIDE, ewNoWait, ResultCode);
+      end;
+    end;
   end;
 end;
