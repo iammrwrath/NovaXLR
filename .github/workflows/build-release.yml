@@ -24,10 +24,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: "Check out Repository"
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: "Setup Node.js"
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '20'
           cache: 'npm'
@@ -40,7 +40,7 @@ jobs:
           npm run build
 
       - name: "Upload UI Dist Artifact"
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ui-dist
           path: ui/dist/
@@ -75,19 +75,19 @@ jobs:
 
       # Firstly Checkout our Repository..
       - name: "Check out GoXLR Utility"
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: goxlr-utility
 
       # Now Checkout the App Wrappers repository..
       - name: "Check out GoXLR Utility UI"
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: goxlr-on-linux/goxlr-utility-ui-wrapper-app
           path: goxlr-utility-ui
 
       - name: "Download UI Web Content"
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ui-dist
           path: goxlr-utility/daemon/web-content
@@ -186,7 +186,7 @@ jobs:
           Remove-Item $certPath -Force -ErrorAction SilentlyContinue
 
       - name: "Upload Installer"
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           path: ./goxlr-utility/ci/Output/*.exe
@@ -198,10 +198,10 @@ jobs:
     needs: [ get_version, build_ui ]
     steps:
       - name: "Check out Repository"
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: "Download UI Web Content"
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ui-dist
           path: daemon/web-content
@@ -227,14 +227,14 @@ jobs:
         shell: bash
 
       - name: "Upload DEB Artifact"
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: debian-artifact
           path: ./target/debian/*.deb
           retention-days: 7
 
       - name: "Upload RPM Artifact"
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: rpm-artifact
           path: ./target/generate-rpm/*.rpm
@@ -250,19 +250,19 @@ jobs:
     needs: [ get_version, build_ui ]
     steps:
       - name: "Checkout Repository"
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: goxlr-utility
 
       # Now Checkout the App Wrappers repository..
       - name: "Check out GoXLR Utility UI"
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: goxlr-on-linux/goxlr-utility-ui-wrapper-app
           path: goxlr-utility-ui
 
       - name: "Download UI Web Content"
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ui-dist
           path: goxlr-utility/daemon/web-content
@@ -283,7 +283,7 @@ jobs:
         shell: bash
 
       - name: "Upload MacOS zip Artifact"
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: macos-artifact-${{ matrix.targets }}
           path: ./macos_binaries_*.tgz
@@ -296,15 +296,15 @@ jobs:
 
     steps:
       - name: "Checkout Repository"
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: "Download x86_64 Artifact"
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: "macos-artifact-x86_64-apple-darwin"
 
       - name: "Download aarch64 Artifact"
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: "macos-artifact-aarch64-apple-darwin"
 
@@ -319,7 +319,7 @@ jobs:
         shell: bash
 
       - name: "Upload MacOS final Artifact"
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: macos-artifact
           path: ./goxlr-utility-macos-*.pkg
@@ -344,14 +344,14 @@ jobs:
       contents: write
     steps:
       - name: "Checkout Repository"
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           sparse-checkout: |
             streamdeck
           sparse-checkout-cone-mode: true
 
       - name: "Download Build Artifacts"
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: '*-artifact*'
           path: release-assets
@@ -364,7 +364,7 @@ jobs:
           zip -r ../release-assets/NovaXLR.streamDeckPlugin com.iammrwrath.novaxlr.sdPlugin
 
       - name: "Create GitHub Release"
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ needs.get_version.outputs.version }}
           name: NovaXLR v${{ needs.get_version.outputs.version }}
