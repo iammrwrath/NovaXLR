@@ -1,7 +1,6 @@
 name: Create Release Build
 on:
   push:
-    branches: [ main ]
     tags:
       - 'v*'
   workflow_dispatch:
