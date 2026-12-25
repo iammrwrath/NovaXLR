@@ -25,6 +25,9 @@ hound = "3.5.1"
 # Audio Normalisation
 ebur128 = "0.1.10"
 
+# Real-time RNNoise AI Noise Suppression for VoiceLab
+nnnoiseless = "0.5"
+
 # Ring Buffer is now needed on all platforms.
 rb = "0.4.1"
 

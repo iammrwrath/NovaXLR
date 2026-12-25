@@ -2,6 +2,7 @@ pub mod dsp;
 pub mod engine;
 pub mod presets;
 
+use nnnoiseless::DenoiseState;
 use serde::{Deserialize, Serialize};
 
 use self::dsp::{
@@ -45,10 +46,63 @@ impl Default for VoiceLabParams {
     }
 }
 
-/// Real-time VoiceLab DSP processor chaining pitch, modulation, synthesis, grit, filters, and space,
-/// followed by a speech-gated RMS loudness matcher so every preset outputs at consistent volume.
+const RNNOISE_FRAME_SIZE: usize = DenoiseState::FRAME_SIZE;
+const RNNOISE_SCALE: f32 = 32768.0;
+
+/// Real-time 48 kHz RNNoise AI speech denoiser (10 ms frame buffer, zero allocations per sample).
+struct VoiceDenoiser {
+    state: Box<DenoiseState<'static>>,
+    in_buf: [f32; RNNOISE_FRAME_SIZE],
+    out_buf: [f32; RNNOISE_FRAME_SIZE],
+    pos: usize,
+    primed: bool,
+}
+
+impl VoiceDenoiser {
+    fn new() -> Self {
+        Self {
+            state: DenoiseState::new(),
+            in_buf: [0.0; RNNOISE_FRAME_SIZE],
+            out_buf: [0.0; RNNOISE_FRAME_SIZE],
+            pos: 0,
+            primed: false,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.state = DenoiseState::new();
+        self.in_buf.fill(0.0);
+        self.out_buf.fill(0.0);
+        self.pos = 0;
+        self.primed = false;
+    }
+
+    #[inline]
+    fn process_sample(&mut self, input: f32) -> f32 {
+        let out = if self.primed {
+            self.out_buf[self.pos] / RNNOISE_SCALE
+        } else {
+            0.0
+        };
+
+        self.in_buf[self.pos] = (input * RNNOISE_SCALE).clamp(-32768.0, 32767.0);
+        self.pos += 1;
+
+        if self.pos >= RNNOISE_FRAME_SIZE {
+            self.state.process_frame(&mut self.out_buf, &self.in_buf);
+            self.pos = 0;
+            self.primed = true;
+        }
+
+        if out.is_finite() { out } else { 0.0 }
+    }
+}
+
+/// Real-time VoiceLab DSP processor chaining RNNoise AI noise suppression, pitch, modulation,
+/// synthesis, grit, filters, and space, followed by a speech-gated RMS loudness matcher.
 pub struct VoiceLabProcessor {
     params: VoiceLabParams,
+    denoiser: VoiceDenoiser,
     pitch: PitchShifter,
     ring_mod: RingModulator,
     vocoder: Vocoder,
@@ -71,6 +125,7 @@ impl VoiceLabProcessor {
         let sr = sample_rate.max(8000.0);
         Self {
             params: VoiceLabParams::default(),
+            denoiser: VoiceDenoiser::new(),
             pitch: PitchShifter::new(sr),
             ring_mod: RingModulator::new(sr),
             vocoder: Vocoder::new(sr),
@@ -102,6 +157,7 @@ impl VoiceLabProcessor {
     }
 
     pub fn reset(&mut self) {
+        self.denoiser.reset();
         self.pitch.reset();
         self.ring_mod.reset();
         self.vocoder.reset();
@@ -139,7 +195,11 @@ impl VoiceLabProcessor {
             return dry;
         }
 
-        let mut x = dry;
+        // Run RNNoise AI noise suppression on the clean microphone signal BEFORE VoiceLab FX
+        // so background fan/keyboard noise is removed without muting synthetic/deep voice FX.
+        let clean_voice = self.denoiser.process_sample(dry);
+
+        let mut x = clean_voice;
         x = self.pitch.process(x, &self.params.pitch);
         x = self.vocoder.process(x, &self.params.vocoder);
         x = self.ring_mod.process(x, &self.params.ring_mod);
@@ -153,10 +213,11 @@ impl VoiceLabProcessor {
         let raw_wet = if x.is_finite() { x } else { 0.0 };
 
         // Speech-gated RMS loudness matching: smoothly normalize wet output to match the
-        // dry microphone RMS while speaking so quiet FX (Vocoder, Telephone, Walkie-Talkie,
+        // denoised microphone RMS while speaking so quiet FX (Vocoder, Telephone, Walkie-Talkie,
         // 8-Bit) and loud FX (Meme Mic, Demon, Megaphone) all come through at the same volume.
         let one_minus_env = 1.0 - self.env_coeff;
-        self.dry_rms_sq = self.env_coeff * self.dry_rms_sq + one_minus_env * (dry * dry);
+        self.dry_rms_sq =
+            self.env_coeff * self.dry_rms_sq + one_minus_env * (clean_voice * clean_voice);
         self.wet_rms_sq = self.env_coeff * self.wet_rms_sq + one_minus_env * (raw_wet * raw_wet);
 
         let dry_rms = self.dry_rms_sq.sqrt();
@@ -171,7 +232,7 @@ impl VoiceLabProcessor {
 
         let wet = self.limiter.process(raw_wet * self.norm_gain);
         let dry_wet = self.params.dry_wet.clamp(0.0, 1.0);
-        dry + (wet - dry) * dry_wet
+        clean_voice + (wet - clean_voice) * dry_wet
     }
 
     /// Processes an in-place buffer of mono samples.
