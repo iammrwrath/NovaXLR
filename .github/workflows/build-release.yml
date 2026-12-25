@@ -17,7 +17,22 @@ concurrency:
 jobs:
   get_version:
     name: "Version"
-    uses: ./.github/workflows/get-version.yml
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.store_version.outputs.version }}
+    steps:
+      - name: "Check out Repository"
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            Cargo.toml
+          sparse-checkout-cone-mode: false
+
+      - name: "Store Version"
+        id: store_version
+        run: |
+          VERSION=$(python3 -c "import tomllib; print(tomllib.load(open('Cargo.toml', 'rb'))['workspace']['package']['version'])")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
   build_ui:
     name: "Build UI Web Content"
