@@ -68,10 +68,10 @@ pub struct Device<'a> {
 
 #[derive(Debug, Copy, Clone)]
 struct VoiceLabSavedRouting {
+    capture_bus: BasicOutputDevice,
+    capture_bus_routes: EnumMap<BasicInputDevice, bool>,
     mic_to_chat_mic: bool,
-    mic_to_sampler: bool,
     samples_to_chat_mic: bool,
-    samples_to_sampler: bool,
 }
 
 #[derive(Debug, Default, Copy, Clone)]
@@ -3534,26 +3534,37 @@ impl<'a> Device<'a> {
         Ok(())
     }
 
+    fn voicelab_capture_bus(&self) -> BasicOutputDevice {
+        if self.device_supports_mix2() && self.hardware.device_type == DeviceType::Mini {
+            BasicOutputDevice::StreamMix2
+        } else {
+            BasicOutputDevice::Sampler
+        }
+    }
+
     async fn enable_voicelab_routing(&mut self) {
+        let capture_bus = self.voicelab_capture_bus();
         if self.voicelab_saved_routing.is_none() {
+            let mut capture_bus_routes = EnumMap::default();
+            for input in BasicInputDevice::iter() {
+                capture_bus_routes[input] = self.profile.get_router(input)[capture_bus];
+            }
             let mic_router = self.profile.get_router(BasicInputDevice::Microphone);
             let samples_router = self.profile.get_router(BasicInputDevice::Samples);
             self.voicelab_saved_routing = Some(VoiceLabSavedRouting {
+                capture_bus,
+                capture_bus_routes,
                 mic_to_chat_mic: mic_router[BasicOutputDevice::ChatMic],
-                mic_to_sampler: mic_router[BasicOutputDevice::Sampler],
                 samples_to_chat_mic: samples_router[BasicOutputDevice::ChatMic],
-                samples_to_sampler: samples_router[BasicOutputDevice::Sampler],
             });
         }
 
-        let _ = self.profile.set_routing(
-            BasicInputDevice::Microphone,
-            BasicOutputDevice::Sampler,
-            true,
-        );
-        let _ =
-            self.profile
-                .set_routing(BasicInputDevice::Samples, BasicOutputDevice::Sampler, false);
+        // Route ONLY the clean dry Microphone into the VOD/Sampler capture bus so nothing
+        // else (especially Samples) can leak into the VoiceLab DSP input or cause feedback.
+        for input in BasicInputDevice::iter() {
+            let route_to_bus = input == BasicInputDevice::Microphone;
+            let _ = self.profile.set_routing(input, capture_bus, route_to_bus);
+        }
         let _ = self.profile.set_routing(
             BasicInputDevice::Microphone,
             BasicOutputDevice::ChatMic,
@@ -3562,34 +3573,33 @@ impl<'a> Device<'a> {
         let _ =
             self.profile
                 .set_routing(BasicInputDevice::Samples, BasicOutputDevice::ChatMic, true);
-        let _ = self.apply_routing(BasicInputDevice::Microphone).await;
-        let _ = self.apply_routing(BasicInputDevice::Samples).await;
+        for input in BasicInputDevice::iter() {
+            let _ = self.apply_routing(input).await;
+        }
     }
 
     async fn restore_voicelab_routing(&mut self) {
         if let Some(saved) = self.voicelab_saved_routing.take() {
+            for input in BasicInputDevice::iter() {
+                let _ = self.profile.set_routing(
+                    input,
+                    saved.capture_bus,
+                    saved.capture_bus_routes[input],
+                );
+            }
             let _ = self.profile.set_routing(
                 BasicInputDevice::Microphone,
                 BasicOutputDevice::ChatMic,
                 saved.mic_to_chat_mic,
             );
             let _ = self.profile.set_routing(
-                BasicInputDevice::Microphone,
-                BasicOutputDevice::Sampler,
-                saved.mic_to_sampler,
-            );
-            let _ = self.profile.set_routing(
                 BasicInputDevice::Samples,
                 BasicOutputDevice::ChatMic,
                 saved.samples_to_chat_mic,
             );
-            let _ = self.profile.set_routing(
-                BasicInputDevice::Samples,
-                BasicOutputDevice::Sampler,
-                saved.samples_to_sampler,
-            );
-            let _ = self.apply_routing(BasicInputDevice::Microphone).await;
-            let _ = self.apply_routing(BasicInputDevice::Samples).await;
+            for input in BasicInputDevice::iter() {
+                let _ = self.apply_routing(input).await;
+            }
         }
     }
 

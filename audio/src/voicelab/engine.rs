@@ -9,6 +9,7 @@ use super::presets::builtin_presets;
 
 enum EngineCommand {
     Start,
+    Restart,
     Stop,
     Shutdown,
 }
@@ -108,7 +109,7 @@ impl VoiceLabEngine {
             self.params.lock().map(|p| p.enabled).unwrap_or(false)
         };
         if should_restart {
-            let _ = self.tx.send(EngineCommand::Start);
+            let _ = self.tx.send(EngineCommand::Restart);
         }
         Ok(())
     }
@@ -152,7 +153,10 @@ fn run_worker(
                 drop(active_streams.take());
                 break;
             }
-            EngineCommand::Start => {
+            EngineCommand::Start | EngineCommand::Restart => {
+                if matches!(cmd, EngineCommand::Start) && active_streams.is_some() {
+                    continue;
+                }
                 // Stop any existing streams before starting fresh
                 active_streams = None;
 
@@ -173,7 +177,21 @@ fn run_worker(
                     .or_else(|| {
                         host.input_devices().ok()?.find(|d| {
                             d.name()
-                                .map(|n| n.to_lowercase().contains("sampler"))
+                                .map(|n| {
+                                    let low = n.to_lowercase();
+                                    (low.contains("goxlr") || low.contains("tc-helicon"))
+                                        && (low.contains("vod") || low.contains("sampler"))
+                                })
+                                .unwrap_or(false)
+                        })
+                    })
+                    .or_else(|| {
+                        host.input_devices().ok()?.find(|d| {
+                            d.name()
+                                .map(|n| {
+                                    let low = n.to_lowercase();
+                                    low.contains("vod") || low.contains("sampler")
+                                })
                                 .unwrap_or(false)
                         })
                     })
@@ -207,6 +225,17 @@ fn run_worker(
                             d.name()
                                 .map(|n| {
                                     let low = n.to_lowercase();
+                                    (low.contains("goxlr") || low.contains("tc-helicon"))
+                                        && low.contains("sample")
+                                })
+                                .unwrap_or(false)
+                        })
+                    })
+                    .or_else(|| {
+                        host.output_devices().ok()?.find(|d| {
+                            d.name()
+                                .map(|n| {
+                                    let low = n.to_lowercase();
                                     low.contains("sample") || low.contains("music")
                                 })
                                 .unwrap_or(false)
@@ -231,27 +260,76 @@ fn run_worker(
                 let in_channels = in_config.channels() as usize;
                 let out_channels = out_config.channels() as usize;
                 let sample_rate = out_config.sample_rate().0 as f32;
+                let in_fmt = in_config.sample_format();
+                let out_fmt = out_config.sample_format();
 
-                let ring = SpscRb::<f32>::new(2048);
+                let ring = SpscRb::<f32>::new(4096);
                 let producer = ring.producer();
                 let consumer = ring.consumer();
 
-                let in_stream = in_dev.build_input_stream(
-                    &in_config.into(),
-                    move |data: &[f32], _: &cpal::InputCallbackInfo| {
-                        if in_channels == 0 {
-                            return;
-                        }
-                        for frame in data.chunks(in_channels) {
-                            let mono: f32 = frame.iter().copied().sum::<f32>() / in_channels as f32;
-                            let _ = producer.write(&[mono]);
-                        }
-                    },
-                    move |err| {
-                        warn!("VoiceLab input stream error: {err}");
-                    },
-                    None,
-                );
+                let in_stream = match in_fmt {
+                    cpal::SampleFormat::F32 => in_dev.build_input_stream(
+                        &in_config.into(),
+                        move |data: &[f32], _: &cpal::InputCallbackInfo| {
+                            if in_channels == 0 {
+                                return;
+                            }
+                            for frame in data.chunks(in_channels) {
+                                let mono: f32 =
+                                    frame.iter().copied().sum::<f32>() / in_channels as f32;
+                                let _ = producer.write(&[mono]);
+                            }
+                        },
+                        move |err| {
+                            warn!("VoiceLab input stream error: {err}");
+                        },
+                        None,
+                    ),
+                    cpal::SampleFormat::I16 => in_dev.build_input_stream(
+                        &in_config.into(),
+                        move |data: &[i16], _: &cpal::InputCallbackInfo| {
+                            if in_channels == 0 {
+                                return;
+                            }
+                            for frame in data.chunks(in_channels) {
+                                let mono: f32 = frame
+                                    .iter()
+                                    .map(|&s| s as f32 / i16::MAX as f32)
+                                    .sum::<f32>()
+                                    / in_channels as f32;
+                                let _ = producer.write(&[mono]);
+                            }
+                        },
+                        move |err| {
+                            warn!("VoiceLab input stream error: {err}");
+                        },
+                        None,
+                    ),
+                    cpal::SampleFormat::U16 => in_dev.build_input_stream(
+                        &in_config.into(),
+                        move |data: &[u16], _: &cpal::InputCallbackInfo| {
+                            if in_channels == 0 {
+                                return;
+                            }
+                            for frame in data.chunks(in_channels) {
+                                let mono: f32 = frame
+                                    .iter()
+                                    .map(|&s| (s as f32 / u16::MAX as f32) * 2.0 - 1.0)
+                                    .sum::<f32>()
+                                    / in_channels as f32;
+                                let _ = producer.write(&[mono]);
+                            }
+                        },
+                        move |err| {
+                            warn!("VoiceLab input stream error: {err}");
+                        },
+                        None,
+                    ),
+                    other => {
+                        warn!("VoiceLab unsupported input sample format: {other:?}");
+                        continue;
+                    }
+                };
 
                 let proc_params = Arc::clone(&params);
                 let mut processor = VoiceLabProcessor::new(sample_rate);
@@ -260,36 +338,106 @@ fn run_worker(
                 let mut fade_gain = 0.0f32;
                 let fade_step = 1.0f32 / (sample_rate * 0.015).max(1.0);
 
-                let out_stream = out_dev.build_output_stream(
-                    &out_config.into(),
-                    move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
-                        if out_channels == 0 {
-                            return;
-                        }
-                        if let Ok(guard) = proc_params.try_lock() {
-                            processor.set_params(guard.clone());
-                        }
-                        for frame in data.chunks_mut(out_channels) {
-                            let raw = if consumer.read(&mut sample_buf).unwrap_or(0) > 0 {
-                                last_sample = sample_buf[0];
-                                last_sample
-                            } else {
-                                last_sample *= 0.98;
-                                last_sample
-                            };
-                            fade_gain = (fade_gain + fade_step).min(1.0);
-                            let processed =
-                                (processor.process_sample(raw) * fade_gain).clamp(-0.92, 0.92);
-                            for ch in frame.iter_mut() {
-                                *ch = processed;
+                let out_stream = match out_fmt {
+                    cpal::SampleFormat::F32 => out_dev.build_output_stream(
+                        &out_config.into(),
+                        move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
+                            if out_channels == 0 {
+                                return;
                             }
-                        }
-                    },
-                    move |err| {
-                        warn!("VoiceLab output stream error: {err}");
-                    },
-                    None,
-                );
+                            if let Ok(guard) = proc_params.try_lock() {
+                                processor.set_params(guard.clone());
+                            }
+                            for frame in data.chunks_mut(out_channels) {
+                                let raw = if consumer.read(&mut sample_buf).unwrap_or(0) > 0 {
+                                    last_sample = sample_buf[0];
+                                    last_sample
+                                } else {
+                                    last_sample *= 0.98;
+                                    last_sample
+                                };
+                                fade_gain = (fade_gain + fade_step).min(1.0);
+                                let processed =
+                                    (processor.process_sample(raw) * fade_gain).clamp(-0.92, 0.92);
+                                for ch in frame.iter_mut() {
+                                    *ch = processed;
+                                }
+                            }
+                        },
+                        move |err| {
+                            warn!("VoiceLab output stream error: {err}");
+                        },
+                        None,
+                    ),
+                    cpal::SampleFormat::I16 => out_dev.build_output_stream(
+                        &out_config.into(),
+                        move |data: &mut [i16], _: &cpal::OutputCallbackInfo| {
+                            if out_channels == 0 {
+                                return;
+                            }
+                            if let Ok(guard) = proc_params.try_lock() {
+                                processor.set_params(guard.clone());
+                            }
+                            for frame in data.chunks_mut(out_channels) {
+                                let raw = if consumer.read(&mut sample_buf).unwrap_or(0) > 0 {
+                                    last_sample = sample_buf[0];
+                                    last_sample
+                                } else {
+                                    last_sample *= 0.98;
+                                    last_sample
+                                };
+                                fade_gain = (fade_gain + fade_step).min(1.0);
+                                let processed =
+                                    (processor.process_sample(raw) * fade_gain).clamp(-0.92, 0.92);
+                                let sample_i16 = (processed * i16::MAX as f32) as i16;
+                                for ch in frame.iter_mut() {
+                                    *ch = sample_i16;
+                                }
+                            }
+                        },
+                        move |err| {
+                            warn!("VoiceLab output stream error: {err}");
+                        },
+                        None,
+                    ),
+                    cpal::SampleFormat::U16 => out_dev.build_output_stream(
+                        &out_config.into(),
+                        move |data: &mut [u16], _: &cpal::OutputCallbackInfo| {
+                            if out_channels == 0 {
+                                return;
+                            }
+                            if let Ok(guard) = proc_params.try_lock() {
+                                processor.set_params(guard.clone());
+                            }
+                            for frame in data.chunks_mut(out_channels) {
+                                let raw = if consumer.read(&mut sample_buf).unwrap_or(0) > 0 {
+                                    last_sample = sample_buf[0];
+                                    last_sample
+                                } else {
+                                    last_sample *= 0.98;
+                                    last_sample
+                                };
+                                fade_gain = (fade_gain + fade_step).min(1.0);
+                                let processed =
+                                    (processor.process_sample(raw) * fade_gain).clamp(-0.92, 0.92);
+                                let sample_u16 = ((processed * 0.5 + 0.5).clamp(0.0, 1.0)
+                                    * u16::MAX as f32)
+                                    as u16;
+                                for ch in frame.iter_mut() {
+                                    *ch = sample_u16;
+                                }
+                            }
+                        },
+                        move |err| {
+                            warn!("VoiceLab output stream error: {err}");
+                        },
+                        None,
+                    ),
+                    other => {
+                        warn!("VoiceLab unsupported output sample format: {other:?}");
+                        continue;
+                    }
+                };
 
                 match (in_stream, out_stream) {
                     (Ok(in_s), Ok(out_s)) => {
@@ -302,7 +450,7 @@ fn run_worker(
                             continue;
                         }
                         info!(
-                            "VoiceLab software DSP active: '{}' -> '{}' ({} Hz)",
+                            "VoiceLab software DSP active: '{}' ({in_fmt:?}, {in_channels}ch) -> '{}' ({out_fmt:?}, {out_channels}ch, {} Hz)",
                             in_dev.name().unwrap_or_else(|_| "unknown".into()),
                             out_dev.name().unwrap_or_else(|_| "unknown".into()),
                             sample_rate

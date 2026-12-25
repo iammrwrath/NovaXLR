@@ -1,5 +1,5 @@
 <template>
-  <header class="titlebar" data-tauri-drag-region @dblclick="handleDoubleClick">
+  <header class="titlebar" data-tauri-drag-region>
     <!-- Left: Brand & Version -->
     <div class="titlebar-left" data-tauri-drag-region>
       <div class="brand-logo" data-tauri-drag-region>
@@ -115,21 +115,42 @@ export default {
       store.triggerAppUpdateModal();
     },
 
-    handleDoubleClick() {
-      if (this.isTauriApp) {
-        this.toggleMaximizeWindow();
-      }
+    async syncMaximizedState() {
+      if (!this.isTauriApp || !window.__TAURI__) return;
+      try {
+        if (window.__TAURI__.window && window.__TAURI__.window.getCurrentWindow) {
+          this.isMaximized = await window.__TAURI__.window.getCurrentWindow().isMaximized();
+          return;
+        }
+      } catch (_) {}
+      try {
+        if (window.__TAURI__.core && window.__TAURI__.core.invoke) {
+          this.isMaximized = await window.__TAURI__.core.invoke("app_window_is_maximized");
+        }
+      } catch (_) {}
     },
 
     async minimizeWindow() {
-      if (!this.isTauriApp) return;
+      if (!this.isTauriApp || !window.__TAURI__) return;
+      try {
+        if (window.__TAURI__.window && window.__TAURI__.window.getCurrentWindow) {
+          await window.__TAURI__.window.getCurrentWindow().minimize();
+          return;
+        }
+      } catch (err) {
+        console.warn("Window API minimize failed, trying fallback:", err);
+      }
+      try {
+        if (window.__TAURI__.event && window.__TAURI__.event.emit) {
+          await window.__TAURI__.event.emit("MINIMIZE-UI");
+          return;
+        }
+      } catch (err) {
+        console.warn("Event minimize failed, trying fallback:", err);
+      }
       try {
         if (window.__TAURI__.core && window.__TAURI__.core.invoke) {
           await window.__TAURI__.core.invoke("app_window_minimize");
-        } else if (window.__TAURI__.event) {
-          await window.__TAURI__.event.emit("MINIMIZE-UI");
-        } else if (window.__TAURI__.window) {
-          await window.__TAURI__.window.getCurrentWindow().minimize();
         }
       } catch (err) {
         console.warn("Minimize window error:", err);
@@ -137,18 +158,30 @@ export default {
     },
 
     async toggleMaximizeWindow() {
-      if (!this.isTauriApp) return;
+      if (!this.isTauriApp || !window.__TAURI__) return;
+      try {
+        if (window.__TAURI__.window && window.__TAURI__.window.getCurrentWindow) {
+          const win = window.__TAURI__.window.getCurrentWindow();
+          await win.toggleMaximize();
+          this.isMaximized = await win.isMaximized();
+          return;
+        }
+      } catch (err) {
+        console.warn("Window API toggleMaximize failed, trying fallback:", err);
+      }
+      try {
+        if (window.__TAURI__.event && window.__TAURI__.event.emit) {
+          await window.__TAURI__.event.emit("MAXIMIZE-UI");
+          this.isMaximized = !this.isMaximized;
+          return;
+        }
+      } catch (err) {
+        console.warn("Event maximize failed, trying fallback:", err);
+      }
       try {
         if (window.__TAURI__.core && window.__TAURI__.core.invoke) {
           await window.__TAURI__.core.invoke("app_window_maximize");
           this.isMaximized = await window.__TAURI__.core.invoke("app_window_is_maximized");
-        } else if (window.__TAURI__.event) {
-          await window.__TAURI__.event.emit("MAXIMIZE-UI");
-          this.isMaximized = !this.isMaximized;
-        } else if (window.__TAURI__.window) {
-          const win = window.__TAURI__.window.getCurrentWindow();
-          await win.toggleMaximize();
-          this.isMaximized = await win.isMaximized();
         }
       } catch (err) {
         console.warn("Maximize window error:", err);
@@ -156,14 +189,26 @@ export default {
     },
 
     async closeWindow() {
-      if (!this.isTauriApp) return;
+      if (!this.isTauriApp || !window.__TAURI__) return;
+      try {
+        if (window.__TAURI__.window && window.__TAURI__.window.getCurrentWindow) {
+          await window.__TAURI__.window.getCurrentWindow().hide();
+          return;
+        }
+      } catch (err) {
+        console.warn("Window API hide failed, trying fallback:", err);
+      }
+      try {
+        if (window.__TAURI__.event && window.__TAURI__.event.emit) {
+          await window.__TAURI__.event.emit("CLOSE-UI");
+          return;
+        }
+      } catch (err) {
+        console.warn("Event close failed, trying fallback:", err);
+      }
       try {
         if (window.__TAURI__.core && window.__TAURI__.core.invoke) {
           await window.__TAURI__.core.invoke("app_window_close");
-        } else if (window.__TAURI__.event) {
-          await window.__TAURI__.event.emit("CLOSE-UI");
-        } else if (window.__TAURI__.window) {
-          await window.__TAURI__.window.getCurrentWindow().hide();
         }
       } catch (err) {
         console.warn("Close window error:", err);
@@ -173,6 +218,17 @@ export default {
 
   mounted() {
     this.checkTauriEnvironment();
+    this._onWindowResize = () => {
+      this.syncMaximizedState();
+    };
+    window.addEventListener("resize", this._onWindowResize);
+    setTimeout(() => this.syncMaximizedState(), 200);
+  },
+
+  beforeUnmount() {
+    if (this._onWindowResize) {
+      window.removeEventListener("resize", this._onWindowResize);
+    }
   }
 };
 </script>

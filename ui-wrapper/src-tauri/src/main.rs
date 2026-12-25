@@ -9,16 +9,16 @@ mod ipc;
 use directories::ProjectDirs;
 use interprocess::local_socket::tokio::prelude::LocalSocketStream;
 use interprocess::local_socket::{GenericFilePath, GenericNamespaced, ToFsName, ToNsName};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::env;
-use std::fs::{create_dir_all, File};
+use std::fs::{File, create_dir_all};
 use std::io::ErrorKind;
 
 use crate::ipc::Socket;
 use interprocess::local_socket::traits::tokio::Stream;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Listener, Manager};
-use tungstenite::{connect, Message};
+use tungstenite::{Message, connect};
 
 static WINDOW_NAME: &str = "main";
 static READY_EVENT_NAME: &str = "READY";
@@ -113,12 +113,16 @@ async fn run_application() -> Result<(), String> {
             if let Some(window) = app.get_webview_window(WINDOW_NAME) {
                 let _ = window.set_decorations(false);
                 let _ = window.set_shadow(true);
+                let _ = window.set_resizable(true);
+                let _ = window.set_maximizable(true);
             }
             let global_window = app.handle().clone();
             app.listen_any(SHOW_EVENT_NAME, move |_| {
                 // Do anything and everything to make sure this Window is visible and focused!
                 let window = global_window.get_webview_window(WINDOW_NAME).unwrap();
                 let _ = window.set_decorations(false);
+                let _ = window.set_resizable(true);
+                let _ = window.set_maximizable(true);
                 let _ = window.show();
                 let _ = window.unminimize();
                 let _ = window.set_focus();
@@ -443,10 +447,7 @@ async fn manage(install: bool) -> Result<(), String> {
             let json = serde_json::from_str::<Value>(&command).unwrap();
             let _ = socket.send(json).await;
         } else {
-            return Err(format!(
-                "Unable to {}, Please stop NovaXLR first.",
-                method
-            ));
+            return Err(format!("Unable to {}, Please stop NovaXLR first.", method));
         }
     }
     Ok(())
@@ -560,11 +561,7 @@ fn show_option(title: String, message: String) -> Result<(), ()> {
         .arg(message.clone())
         .status()
     {
-        if status.success() {
-            Ok(())
-        } else {
-            Err(())
-        }
+        if status.success() { Ok(()) } else { Err(()) }
     } else if let Ok(status) = Command::new("zenity")
         .arg("--title")
         .arg(title)
@@ -573,11 +570,7 @@ fn show_option(title: String, message: String) -> Result<(), ()> {
         .arg(message)
         .status()
     {
-        if status.success() {
-            Ok(())
-        } else {
-            Err(())
-        }
+        if status.success() { Ok(()) } else { Err(()) }
     } else {
         // We weren't able to trigger kdialog, or zenity, this is a failure.
         Err(())
@@ -586,8 +579,8 @@ fn show_option(title: String, message: String) -> Result<(), ()> {
 
 #[cfg(target_os = "windows")]
 fn show_error(title: String, message: String) {
+    use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
     use windows::core::HSTRING;
-    use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
 
     let title = HSTRING::from(title);
     let message = HSTRING::from(message);
@@ -599,10 +592,10 @@ fn show_error(title: String, message: String) {
 
 #[cfg(target_os = "windows")]
 fn show_option(title: String, message: String) -> Result<(), ()> {
-    use windows::core::HSTRING;
     use windows::Win32::UI::WindowsAndMessaging::{
-        MessageBoxW, MB_ICONQUESTION, MB_YESNO, MESSAGEBOX_RESULT,
+        MB_ICONQUESTION, MB_YESNO, MESSAGEBOX_RESULT, MessageBoxW,
     };
+    use windows::core::HSTRING;
 
     let title = HSTRING::from(title);
     let message = HSTRING::from(message);
