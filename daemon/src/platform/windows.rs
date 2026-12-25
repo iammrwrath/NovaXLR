@@ -2,7 +2,7 @@ use crate::DaemonState;
 use crate::events::EventTriggers;
 use anyhow::{Result, bail};
 use lazy_static::lazy_static;
-use log::{debug, error};
+use log::{debug, error, info, warn};
 use mslnk::ShellLink;
 use std::ffi::OsStr;
 use std::path::PathBuf;
@@ -45,7 +45,45 @@ pub fn perform_platform_preflight() -> Result<()> {
         bail!("NovaXLR is already running, please stop it and try again.");
     }
 
+    log_windows_driver_health();
+
     Ok(())
+}
+
+fn log_windows_driver_health() {
+    // Subgroup 2a737441-1930-4402-8d77-b2bebba308a3 = USB settings
+    // Setting  48e6b7a6-50f5-4782-a5d4-53bb8f07e226 = USB selective suspend setting
+    let output = std::process::Command::new("powercfg")
+        .args([
+            "/query",
+            "SCHEME_CURRENT",
+            "2a737441-1930-4402-8d77-b2bebba308a3",
+            "48e6b7a6-50f5-4782-a5d4-53bb8f07e226",
+        ])
+        .output();
+
+    if let Ok(out) = output {
+        let text = String::from_utf8_lossy(&out.stdout);
+        let ac_enabled = text
+            .lines()
+            .find(|l| l.contains("Current AC Power Setting Index:"))
+            .map(|l| l.trim().ends_with("0x00000001"))
+            .unwrap_or(false);
+        let dc_enabled = text
+            .lines()
+            .find(|l| l.contains("Current DC Power Setting Index:"))
+            .map(|l| l.trim().ends_with("0x00000001"))
+            .unwrap_or(false);
+
+        if ac_enabled || dc_enabled {
+            warn!(
+                "Windows Driver Health: USB Selective Suspend is ENABLED (AC: {}, DC: {}). Disabling it is recommended to prevent GoXLR dropouts and sleep/wake freezes.",
+                ac_enabled, dc_enabled
+            );
+        } else {
+            info!("Windows Driver Health: USB Selective Suspend is disabled.");
+        }
+    }
 }
 
 pub fn display_error(message: String) {
