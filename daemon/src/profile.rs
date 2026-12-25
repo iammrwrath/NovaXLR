@@ -1074,6 +1074,7 @@ impl ProfileAdapter {
         (mute_toggle, muted_to_x, muted_to_all, mute_function)
     }
 
+    #[allow(dead_code)]
     pub fn is_mute_chat_button_toggle(&self) -> bool {
         let mute_config = self.profile.settings().mute_chat();
         mute_config.is_cough_toggle()
