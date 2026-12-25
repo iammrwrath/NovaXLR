@@ -15,7 +15,7 @@ VERSION=$2
 
 # Build the Utility and the UI..
 cargo build --manifest-path=goxlr-utility/Cargo.toml --release --all-features --target=$TARGET
-cargo build --manifest-path=goxlr-utility-ui/src-tauri/Cargo.toml --target-dir=goxlr-utility/target --target=$TARGET --release
+cargo build --manifest-path=goxlr-utility/ui-wrapper/src-tauri/Cargo.toml --target-dir=goxlr-utility/target --target=$TARGET --release
 
 # Strip all our binaries..
 strip goxlr-utility/target/$TARGET/release/goxlr-client

@@ -94,13 +94,6 @@ jobs:
         with:
           path: goxlr-utility
 
-      # Now Checkout the App Wrappers repository..
-      - name: "Check out GoXLR Utility UI"
-        uses: actions/checkout@v7
-        with:
-          repository: goxlr-on-linux/goxlr-utility-ui-wrapper-app
-          path: goxlr-utility-ui
-
       - name: "Download UI Web Content"
         uses: actions/download-artifact@v8
         with:
@@ -120,7 +113,7 @@ jobs:
 
       # Build the UI into the same target directory..
       - name: "Build UI"
-        run: "cargo build --manifest-path=goxlr-utility-ui/src-tauri/Cargo.toml --target-dir=goxlr-utility/target --release"
+        run: "cargo build --manifest-path=goxlr-utility/ui-wrapper/src-tauri/Cargo.toml --target-dir=goxlr-utility/target --release"
 
       # Prepare NSIS
       - name: Install NSIS
@@ -268,13 +261,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           path: goxlr-utility
-
-      # Now Checkout the App Wrappers repository..
-      - name: "Check out GoXLR Utility UI"
-        uses: actions/checkout@v7
-        with:
-          repository: goxlr-on-linux/goxlr-utility-ui-wrapper-app
-          path: goxlr-utility-ui
 
       - name: "Download UI Web Content"
         uses: actions/download-artifact@v8

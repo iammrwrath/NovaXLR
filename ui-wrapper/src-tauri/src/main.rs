@@ -94,7 +94,14 @@ async fn run_application() -> Result<(), String> {
             // Trigger a global event if something (eg, the util) attempts to open this again.
             let _ = app.emit(SHOW_EVENT_NAME, None::<String>);
         }))
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::all()
+                        - tauri_plugin_window_state::StateFlags::DECORATIONS,
+                )
+                .build(),
+        )
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             app_window_minimize,
