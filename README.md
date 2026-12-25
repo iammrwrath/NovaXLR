@@ -19,7 +19,7 @@
 
 <br/>
 
-[**Download**](#-download) · [**Features**](#-features) · [**Stream Deck Plugin**](#-elgato-stream-deck-plugin) · [**Credits**](#-acknowledgments) · [**Support**](#-support)
+[**Download**](#-download) · [**Features**](#-features) · [**Screenshots**](#-screenshots) · [**Stream Deck Plugin**](#-elgato-stream-deck-plugin) · [**Credits**](#-acknowledgments) · [**Support**](#-support)
 
 </div>
 
@@ -30,19 +30,68 @@
 
 ## 🎛️ Overview
 
-**NovaXLR** is a modernized audio mixer and routing controller suite for **TC-Helicon GoXLR** and **GoXLR Mini** devices on Windows. Engineered for streamers, content creators, and audio power users, NovaXLR delivers studio-grade control with an Obsidian dark aesthetic, full-window dynamic responsiveness, and native Elgato Stream Deck integration.
+**NovaXLR** is a modernized audio mixer, DSP voice effects, soundboard, and routing controller suite for **TC-Helicon GoXLR** and **GoXLR Mini** devices on Windows. Engineered for streamers, content creators, and audio power users, NovaXLR delivers studio-grade hardware control alongside software-powered features (like **VoiceLab FX**, **Soundboard**, and **Hardware Button Mapping**) in an Obsidian dark interface with native Elgato Stream Deck integration.
 
 <div align="center">
-  <img src="assets/examples/novaxlr_ui_preview_1796236046617.jpg" alt="NovaXLR UI Preview" width="100%" />
+  <img src="assets/screenshots/mixer.png" alt="NovaXLR Mixer UI" width="100%" />
 </div>
 
 ---
 
 ## ✨ Features
 
-* **Obsidian Studio UI**: Deep obsidian backdrop (`#080a0e`), translucent glass panels, frameless integrated titlebar, and a symmetrical 4x2 system grid for quick access to Mic Setup, Settings, Device Options, and Updates.
-* **Dynamic Responsive Layout**: Edge-to-edge scaling across 1080p, 1440p, 4K, and ultrawide monitors with zero outer viewport scrollbars and a proportional real-time hardware visualizer.
-* **In-App 1-Click Updates**: Automatically checks GitHub Releases and lets you download and install updates directly from the titlebar.
+* **Obsidian Studio UI & Live Hardware Visualiser**: Deep obsidian backdrop (`#080a0e`), translucent glass panels, frameless native desktop wrapper, a live Telemetry HUD (`Profile`, `Mic Profile`, `Device`, `Status`), and an interactive clickable GoXLR / GoXLR Mini hardware visualiser.
+* **Full Audio Mixer & Submixes**: Precision fader control over 8 input channels (`Microphone`, `Voice Chat`, `Music`, `Game`, `Console`, `Line In`, `System`, `Samples`) and 3 output channels (`Line Out`, `Headphones`, `Mic Monitor`) with independent Submix routing support.
+* **Microphone Studio & Profiles**: Complete vocal chain with Mic Setup, Noise Gate, Multi-Band Equaliser, Compressor, De-Esser, Bleep controls, and quick-switchable Mic Profiles.
+* **NovaXLR VoiceLab FX (Software DSP + Hardware FX)**: 15+ built-in real-time software DSP voice presets across `Characters`, `Sci-Fi & Robot`, `Devices`, `Spaces`, and `Memes & Fun`—available on both **GoXLR Mini** and **GoXLR Full**—plus full hardware Voice FX (`Reverb`, `Echo`, `Pitch`, `Gender`, `Megaphone`, `Robot`, `HardTune`, and 6 preset banks) on GoXLR Full.
+* **Software Soundboard & Hardware Sampler**: Searchable built-in Soundboard for both GoXLR Mini and GoXLR Full with folder/category pills, inline folder creation, automatic `.wav`, `.mp3`, `.ogg`, and `.flac` discovery, and 1-click **Stop All**. GoXLR Full also includes the 3-bank × 4-pad hardware Sampler with waveform editing.
+* **Hardware Button Mapping (Mini / Pro)**: Remap the physical **Bleep (`!@#$`)** button to trigger any Soundboard sample, or remap any **Fader Mute (A / B / C / D)** button to toggle a Voice FX preset or cycle through a **Random Voice FX Pool**.
+* **Audio Routing Matrix**: Clean 8×5 input-to-output routing grid (`Headphones`, `Stream Mix`, `Chat Mic`, `Sampler`, `Line Out`) with built-in feedback-loop protection.
+* **RGB Lighting Studio**: Customize Global, Accent, Mixer, and Cough LED zones with a live color wheel, hex input, animated lighting modes (`Rainbow Retro`, `Rainbow Bright`, `Rainbow Dark`, `Simple`), gradient modifiers, and waterfall direction controls.
+* **System Hub, Profiles & In-App Updates**: Unified System hub (`Mic Setup`, `Device Settings`, `NovaXLR Settings`, `Updates`, `Power Action`, `About`, `Licenses`, `Help`), profile management, multi-language support, firmware update manager, and 1-click in-app updates from GitHub Releases.
+
+---
+
+## 📸 Screenshots
+
+<table>
+  <tr>
+    <td width="50%">
+      <strong>Microphone Studio</strong><br/>
+      <img src="assets/screenshots/mic.png" alt="Microphone Studio" width="100%" />
+    </td>
+    <td width="50%">
+      <strong>Configuration &amp; Hardware Button Mapping</strong><br/>
+      <img src="assets/screenshots/config.png" alt="Configuration and Button Mapping" width="100%" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <strong>NovaXLR VoiceLab FX (Software DSP)</strong><br/>
+      <img src="assets/screenshots/effects.png" alt="NovaXLR VoiceLab FX" width="100%" />
+    </td>
+    <td width="50%">
+      <strong>Software Soundboard</strong><br/>
+      <img src="assets/screenshots/soundboard.png" alt="Software Soundboard" width="100%" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <strong>RGB Lighting Studio</strong><br/>
+      <img src="assets/screenshots/lighting.png" alt="RGB Lighting Studio" width="100%" />
+    </td>
+    <td width="50%">
+      <strong>Audio Routing Matrix</strong><br/>
+      <img src="assets/screenshots/routing.png" alt="Audio Routing Matrix" width="100%" />
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <strong>System Hub</strong><br/>
+      <img src="assets/screenshots/system.png" alt="System Hub" width="65%" />
+    </td>
+  </tr>
+</table>
 
 ---
 
