@@ -2,10 +2,12 @@
   <div
     id="goxlr-visualiser"
     @wheel="handleScroll"
+    @mousedown="handleMouseDown"
+    @mouseup="handleMouseUp"
     @click="e => handleClick(e, false)"
     @contextmenu.prevent="e => handleClick(e, true)"
     @mouseover="handleHover"
-    @moussleave="handleHover"
+    @mouseleave="handleMouseLeave"
     v-html="getGoXLRSvg()"
     :isDeviceUpdating="isDeviceUpdating"
   />
@@ -34,6 +36,8 @@ export default {
     return {
       hoveredArea: null,
       whiteButtonColour: "#3D3D3D",
+      activeHoldButton: null,
+      handledButtonClick: false,
     }
   },
 
@@ -42,8 +46,181 @@ export default {
       return (isDeviceMini()) ? GoXLRMini : GoXLRFull;
     },
 
-    // emit areaClick event
+    // Find a clickable hardware button under the cursor (underneath .capture)
+    findButtonAtPoint(clientX, clientY) {
+      const elements = document.elementsFromPoint(clientX, clientY);
+      for (const el of elements) {
+        if (!el.closest || !el.closest("#goxlr-visualiser .area")) continue;
+
+        // Fader mute buttons (Channel1..Channel4 -> A..D)
+        const muteGroup = el.closest(".area .mixer #Mute");
+        if (muteGroup) {
+          const channelGroup = muteGroup.closest("[id^='Channel']");
+          if (channelGroup) {
+            return { type: "faderMute", fader: this.faderFromChannel(channelGroup.id) };
+          }
+        }
+
+        // Cough & Bleep buttons
+        if (el.closest(".area .cough #Mute")) {
+          return { type: "cough" };
+        }
+        if (el.closest(".area .cough #Bleep")) {
+          return { type: "bleep" };
+        }
+
+        // Full GoXLR FX toggle buttons
+        const fxButton = el.closest(".area .effects .fx-buttons > g");
+        if (fxButton && fxButton.id) {
+          return { type: "fx", target: fxButton.id };
+        }
+
+        // Full GoXLR Effect presets
+        const presetButton = el.closest(".area .effects .presets > g");
+        if (presetButton && presetButton.id) {
+          return { type: "preset", preset: presetButton.id };
+        }
+
+        // Full GoXLR Sampler banks
+        const bankButton = el.closest(".area .sampler #BankA, .area .sampler #BankB, .area .sampler #BankC");
+        if (bankButton && bankButton.id) {
+          return { type: "samplerBank", bank: bankButton.id.replace("Bank", "") };
+        }
+
+        // Full GoXLR Sampler pads
+        const padButton = el.closest(".area .sampler #TopLeft, .area .sampler #TopRight, .area .sampler #BottomLeft, .area .sampler #BottomRight");
+        if (padButton && padButton.id) {
+          return { type: "samplerPad", button: padButton.id };
+        }
+
+        // Full GoXLR Sampler clear button
+        if (el.closest(".area .sampler #Clear")) {
+          return { type: "samplerClear" };
+        }
+      }
+      return null;
+    },
+
+    handleMouseDown(e) {
+      if (e.button !== 0) return;
+      const button = this.findButtonAtPoint(e.clientX, e.clientY);
+      if (!button) return;
+
+      const serial = store.getActiveSerial();
+      const device = store.getActiveDevice();
+      if (!serial || !device) return;
+
+      if (button.type === "bleep") {
+        this.activeHoldButton = "bleep";
+        this.handledButtonClick = true;
+        websocket.send_command(serial, { SetSwearButtonState: true });
+      } else if (button.type === "cough" && !device.cough_button.is_toggle) {
+        this.activeHoldButton = "cough";
+        this.handledButtonClick = true;
+        const muteState = device.cough_button.mute_type === "All" ? "MutedToAll" : "MutedToX";
+        websocket.send_command(serial, { SetCoughMuteState: muteState });
+      }
+    },
+
+    releaseHoldButton() {
+      if (!this.activeHoldButton) return;
+      const serial = store.getActiveSerial();
+      const held = this.activeHoldButton;
+      this.activeHoldButton = null;
+      if (!serial) return;
+
+      if (held === "bleep") {
+        websocket.send_command(serial, { SetSwearButtonState: false });
+      } else if (held === "cough") {
+        websocket.send_command(serial, { SetCoughMuteState: "Unmuted" });
+      }
+    },
+
+    handleMouseUp() {
+      this.releaseHoldButton();
+    },
+
+    handleMouseLeave(e) {
+      this.releaseHoldButton();
+      this.handleHover(e);
+    },
+
+    triggerButtonClick(button) {
+      const serial = store.getActiveSerial();
+      const device = store.getActiveDevice();
+      if (!serial || !device) return;
+
+      switch (button.type) {
+        case "faderMute": {
+          const faderStatus = device.fader_status[button.fader];
+          const isMuted = faderStatus.mute_state !== "Unmuted";
+          const nextState = isMuted
+            ? "Unmuted"
+            : (faderStatus.mute_type === "All" ? "MutedToAll" : "MutedToX");
+          websocket.send_command(serial, { SetFaderMuteState: [button.fader, nextState] });
+          break;
+        }
+        case "cough": {
+          const isMuted = device.cough_button.state !== "Unmuted";
+          const nextState = isMuted
+            ? "Unmuted"
+            : (device.cough_button.mute_type === "All" ? "MutedToAll" : "MutedToX");
+          websocket.send_command(serial, { SetCoughMuteState: nextState });
+          break;
+        }
+        case "fx": {
+          const fx = device.effects;
+          if (!fx) break;
+          if (button.target === "Megaphone") {
+            websocket.send_command(serial, { SetMegaphoneEnabled: !fx.current.megaphone.is_enabled });
+          } else if (button.target === "Robot") {
+            websocket.send_command(serial, { SetRobotEnabled: !fx.current.robot.is_enabled });
+          } else if (button.target === "HardTune") {
+            websocket.send_command(serial, { SetHardTuneEnabled: !fx.current.hard_tune.is_enabled });
+          } else if (button.target === "FX") {
+            websocket.send_command(serial, { SetFXEnabled: !fx.is_enabled });
+          }
+          break;
+        }
+        case "preset": {
+          websocket.send_command(serial, { SetActiveEffectPreset: button.preset });
+          break;
+        }
+        case "samplerBank": {
+          websocket.send_command(serial, { SetActiveSamplerBank: button.bank });
+          break;
+        }
+        case "samplerPad": {
+          const activeBank = device.sampler.active_bank;
+          const sampleState = device.sampler.banks[activeBank][button.button];
+          if (sampleState && sampleState.is_playing) {
+            websocket.send_command(serial, { StopSamplePlayback: [activeBank, button.button] });
+          } else {
+            websocket.send_command(serial, { PlayNextSample: [activeBank, button.button] });
+          }
+          break;
+        }
+        case "samplerClear": {
+          websocket.send_command(serial, "StopAllSamples");
+          break;
+        }
+      }
+    },
+
+    // emit areaClick event (or trigger hardware button on left-click)
     handleClick(e, rightClick) {
+      if (!rightClick) {
+        if (this.handledButtonClick) {
+          this.handledButtonClick = false;
+          return;
+        }
+        const button = this.findButtonAtPoint(e.clientX, e.clientY);
+        if (button) {
+          this.triggerButtonClick(button);
+          return;
+        }
+      }
+
       const isCaptureElem = e.target.matches("#goxlr-visualiser .capture *")
       if (!isCaptureElem) return;
 

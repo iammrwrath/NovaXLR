@@ -3104,9 +3104,6 @@ impl<'a> Device<'a> {
                 // This is more complicated because the 'state' of the mute can come from
                 // various different locations, so what we're going to do is simply update
                 // the profile, and re-apply the Mute settings from there.
-                if !self.profile.is_mute_chat_button_toggle() {
-                    bail!("Cannot Set state when Mute button is in 'Hold' Mode");
-                }
                 match state {
                     MuteState::Unmuted => {
                         self.profile.set_mute_chat_button_on(false);
