@@ -1,6 +1,6 @@
 <template>
-  <div class="effects-tab-container">
-    <div class="effects-presets-section">
+  <div class="effects-tab-container" :class="{ 'mini-layout': isMiniDevice }">
+    <div v-if="!isMiniDevice" class="effects-presets-section">
       <GroupContainer :title="$t('message.effects.preset.title')">
         <RadioSelection
             :title="$t('message.effects.preset.group')"
@@ -18,7 +18,7 @@
     </div>
     <div class="effects-content-section">
       <VoiceLabBrowser class="voicelab-section"/>
-      <ContentContainer class="effects-grid" :no-left-pad="true">
+      <ContentContainer v-if="!isMiniDevice" class="effects-grid" :no-left-pad="true">
         <ReverbEffect/>
         <EchoEffect/>
         <PitchEffect/>
@@ -112,6 +112,7 @@ import RobotEffect from "@/components/sections/effects/RobotEffect.vue";
 import HardTuneEffect from "@/components/sections/effects/HardTuneEffect.vue";
 import VoiceLabBrowser from "@/components/sections/effects/VoiceLabBrowser.vue";
 import {EffectPresets} from "@/util/mixerMapping";
+import {isDeviceMini} from "@/util/util";
 import {store} from "@/store";
 import {websocket} from "@/util/sockets";
 import ModalButton from "@/components/design/modal/ModalButton.vue";
@@ -147,6 +148,12 @@ export default {
 
       selectedPreset: undefined,
     };
+  },
+
+  computed: {
+    isMiniDevice() {
+      return isDeviceMini();
+    },
   },
 
   methods: {
@@ -340,6 +347,11 @@ export default {
   overflow-x: auto;
   overflow-y: auto;
   box-sizing: border-box;
+}
+
+.effects-tab-container.mini-layout {
+  align-items: flex-start;
+  justify-content: flex-start;
 }
 
 .effects-tab-container::-webkit-scrollbar {

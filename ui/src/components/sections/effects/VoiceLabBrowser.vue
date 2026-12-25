@@ -1,6 +1,15 @@
 <template>
   <GroupContainer title="NovaXLR VoiceLab FX">
     <div class="voicelab-browser">
+      <p class="voicelab-subtitle">
+        <template v-if="isMiniDevice">
+          Processed live via NovaXLR Software DSP. Click any preset to activate, or click it again / Reset to return to clean audio.
+        </template>
+        <template v-else>
+          Click a preset to apply its settings to the currently selected Hardware Preset Bank below.
+        </template>
+      </p>
+
       <div class="voicelab-toolbar">
         <div class="voicelab-categories" role="tablist" aria-label="VoiceLab categories">
           <button
@@ -16,13 +25,19 @@
         </div>
 
         <div class="voicelab-actions">
+          <span
+            class="active-status-pill"
+            :class="{ 'is-active': activePresetId !== 'clean' }"
+          >
+            Active: {{ activePresetName }}
+          </span>
           <span v-if="isMiniDevice" class="software-dsp-pill" title="Processed live via NovaXLR Software DSP">
             Software DSP
           </span>
           <button
             type="button"
             class="reset-btn"
-            :disabled="isApplying || !hasActiveDevice"
+            :disabled="isApplying || !hasActiveDevice || activePresetId === 'clean'"
             @click="resetToClean"
           >
             Reset / Clean
@@ -38,7 +53,7 @@
           class="preset-card"
           :class="{ active: activePresetId === preset.id }"
           :disabled="isApplying || !hasActiveDevice"
-          @click="selectPreset(preset)"
+          @click="toggleOrSelectPreset(preset)"
         >
           <div class="preset-card-header">
             <span class="preset-name">{{ preset.name }}</span>
@@ -91,9 +106,22 @@ export default {
       }
       return this.presets.filter((p) => p.category === this.selectedCategory);
     },
+
+    activePresetName() {
+      const found = this.presets.find((p) => p.id === this.activePresetId);
+      return found ? found.name : "Clean / Bypass";
+    },
   },
 
   methods: {
+    async toggleOrSelectPreset(preset) {
+      if (this.activePresetId === preset.id) {
+        await this.resetToClean();
+        return;
+      }
+      await this.selectPreset(preset);
+    },
+
     async selectPreset(preset) {
       const serial = store.getActiveSerial();
       if (!serial || this.isApplying) {
@@ -141,6 +169,12 @@ export default {
   box-sizing: border-box;
 }
 
+.voicelab-subtitle {
+  margin: 0;
+  font-size: 12px;
+  color: #a5a7a6;
+}
+
 .voicelab-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -153,6 +187,23 @@ export default {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.active-status-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: #a5a7a6;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  padding: 3px 10px;
+  letter-spacing: 0.02em;
+}
+
+.active-status-pill.is-active {
+  color: #59b1b6;
+  background: rgba(89, 177, 182, 0.14);
+  border-color: rgba(89, 177, 182, 0.4);
 }
 
 .software-dsp-pill {
