@@ -98,7 +98,9 @@ impl PitchShifter {
         let win_a = 0.5 - 0.5 * (TAU * self.phase).cos();
         let win_b = 0.5 - 0.5 * (TAU * phase_b).cos();
 
-        let wet = self.read_fractional(delay_a) * win_a + self.read_fractional(delay_b) * win_b;
+        // Dual Hann-windowed crossfade on shifted grains loses ~2-3 dB RMS; compensate gently.
+        let wet =
+            (self.read_fractional(delay_a) * win_a + self.read_fractional(delay_b) * win_b) * 1.25;
         self.write_idx = (self.write_idx + 1) % len;
 
         let mix = params.mix.clamp(0.0, 1.0);
@@ -160,7 +162,8 @@ impl RingModulator {
         self.phase = (self.phase + freq / self.sample_rate).rem_euclid(1.0);
 
         let carrier = match params.waveform {
-            RingWaveform::Sine => (TAU * self.phase).sin(),
+            // Multiply sine by sqrt(2) so ring modulation preserves RMS loudness.
+            RingWaveform::Sine => (TAU * self.phase).sin() * std::f32::consts::SQRT_2,
             RingWaveform::Square => {
                 if self.phase < 0.5 {
                     1.0
@@ -303,8 +306,8 @@ impl Vocoder {
 
         for i in 0..VOCODER_BANDS {
             let f = VOCODER_FREQS[i];
-            mod_filters[i].set_bandpass(sr, f, 4.0);
-            car_filters[i].set_bandpass(sr, f, 4.0);
+            mod_filters[i].set_bandpass(sr, f, 2.8);
+            car_filters[i].set_bandpass(sr, f, 2.8);
         }
 
         Self {
@@ -351,7 +354,7 @@ impl Vocoder {
             self.envelopes[i] = sanitize_sample(coeff * env + (1.0 - coeff) * mod_band);
 
             let car_band = self.car_filters[i].process(saw);
-            wet += car_band * (self.envelopes[i] * 5.0);
+            wet += car_band * (self.envelopes[i] * 14.0);
         }
 
         lerp(input, wet, params.mix.clamp(0.0, 1.0))
@@ -497,8 +500,12 @@ impl Bitcrusher {
         if self.counter == 0 {
             let bits = params.bits.clamp(1.0, 16.0);
             let levels = 2.0_f32.powf(bits - 1.0);
-            let quantized = (input.clamp(-1.0, 1.0) * levels).round() / levels;
-            self.held_sample = quantized;
+            // Square-root companding prevents normal conversational mic levels from
+            // falling into the zero-quantization deadzone at low bit depths (e.g. 5-bit).
+            let clamped = input.clamp(-1.0, 1.0);
+            let companded = clamped.signum() * clamped.abs().sqrt();
+            let quantized = (companded * levels).round() / levels;
+            self.held_sample = quantized.signum() * quantized * quantized;
         }
         self.counter = (self.counter + 1) % downsample;
 

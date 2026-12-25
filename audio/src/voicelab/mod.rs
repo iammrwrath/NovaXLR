@@ -45,7 +45,8 @@ impl Default for VoiceLabParams {
     }
 }
 
-/// Real-time VoiceLab DSP processor chaining pitch, modulation, synthesis, grit, filters, and space.
+/// Real-time VoiceLab DSP processor chaining pitch, modulation, synthesis, grit, filters, and space,
+/// followed by a speech-gated RMS loudness matcher so every preset outputs at consistent volume.
 pub struct VoiceLabProcessor {
     params: VoiceLabParams,
     pitch: PitchShifter,
@@ -58,6 +59,11 @@ pub struct VoiceLabProcessor {
     echo: EchoDelay,
     reverb: Reverb,
     limiter: SoftLimiter,
+    dry_rms_sq: f32,
+    wet_rms_sq: f32,
+    norm_gain: f32,
+    env_coeff: f32,
+    gain_coeff: f32,
 }
 
 impl VoiceLabProcessor {
@@ -74,7 +80,13 @@ impl VoiceLabProcessor {
             modulation: Modulation::new(sr),
             echo: EchoDelay::new(sr),
             reverb: Reverb::new(sr),
-            limiter: SoftLimiter::new(1.0),
+            limiter: SoftLimiter::new(0.95),
+            dry_rms_sq: 0.0,
+            wet_rms_sq: 0.0,
+            norm_gain: 1.0,
+            // ~50ms RMS loudness window and ~60ms smooth gain slewing (zero pumping)
+            env_coeff: (-1.0 / (0.050 * sr)).exp(),
+            gain_coeff: (-1.0 / (0.060 * sr)).exp(),
         }
     }
 
@@ -83,7 +95,10 @@ impl VoiceLabProcessor {
     }
 
     pub fn set_params(&mut self, params: VoiceLabParams) {
-        self.params = params;
+        if self.params != params {
+            self.params = params;
+            self.reset();
+        }
     }
 
     pub fn reset(&mut self) {
@@ -96,6 +111,9 @@ impl VoiceLabProcessor {
         self.modulation.reset();
         self.echo.reset();
         self.reverb.reset();
+        self.dry_rms_sq = 0.0;
+        self.wet_rms_sq = 0.0;
+        self.norm_gain = 1.0;
     }
 
     /// Loads one of the built-in presets by ID. Returns `true` if found.
@@ -132,7 +150,26 @@ impl VoiceLabProcessor {
         x = self.echo.process(x, &self.params.echo);
         x = self.reverb.process(x, &self.params.reverb);
 
-        let wet = self.limiter.process(x);
+        let raw_wet = if x.is_finite() { x } else { 0.0 };
+
+        // Speech-gated RMS loudness matching: smoothly normalize wet output to match the
+        // dry microphone RMS while speaking so quiet FX (Vocoder, Telephone, Walkie-Talkie,
+        // 8-Bit) and loud FX (Meme Mic, Demon, Megaphone) all come through at the same volume.
+        let one_minus_env = 1.0 - self.env_coeff;
+        self.dry_rms_sq = self.env_coeff * self.dry_rms_sq + one_minus_env * (dry * dry);
+        self.wet_rms_sq = self.env_coeff * self.wet_rms_sq + one_minus_env * (raw_wet * raw_wet);
+
+        let dry_rms = self.dry_rms_sq.sqrt();
+        let wet_rms = self.wet_rms_sq.sqrt();
+        // Only adapt gain during active speech (> -50 dBFS) so silence/room noise is never boosted
+        // and echo/reverb tails decay naturally at the established voice level.
+        if dry_rms > 0.003 && wet_rms > 0.0005 {
+            let target_gain = (dry_rms / wet_rms).clamp(0.18, 4.5);
+            self.norm_gain =
+                self.gain_coeff * self.norm_gain + (1.0 - self.gain_coeff) * target_gain;
+        }
+
+        let wet = self.limiter.process(raw_wet * self.norm_gain);
         let dry_wet = self.params.dry_wet.clamp(0.0, 1.0);
         dry + (wet - dry) * dry_wet
     }
@@ -216,6 +253,59 @@ mod tests {
     fn unknown_preset_returns_false() {
         let mut proc = VoiceLabProcessor::new(48000.0);
         assert!(!proc.apply_preset("non_existent_preset"));
+    }
+
+    #[test]
+    fn all_builtin_presets_are_volume_normalized() {
+        let sr = 48000.0;
+        let len = (sr * 0.6) as usize; // 600ms realistic vocal phrase
+        let measure_start = (sr * 0.25) as usize; // measure steady-state after 250ms settle
+
+        // Multi-harmonic speech-like waveform spanning vocal fundamentals + formants
+        let make_speech = |target_rms: f32| -> Vec<f32> {
+            let raw: Vec<f32> = (0..len)
+                .map(|i| {
+                    let t = i as f32 / sr;
+                    0.45 * (TAU * 150.0 * t).sin()
+                        + 0.30 * (TAU * 300.0 * t).sin()
+                        + 0.25 * (TAU * 620.0 * t).sin()
+                        + 0.18 * (TAU * 1250.0 * t).sin()
+                        + 0.10 * (TAU * 2400.0 * t).sin()
+                })
+                .collect();
+            let cur_rms = (raw.iter().map(|s| s * s).sum::<f32>() / raw.len() as f32).sqrt();
+            let scale = target_rms / cur_rms;
+            raw.into_iter().map(|s| s * scale).collect()
+        };
+
+        let rms = |buf: &[f32]| -> f32 {
+            (buf.iter().map(|s| s * s).sum::<f32>() / buf.len() as f32).sqrt()
+        };
+
+        for &level in &[0.06_f32, 0.20_f32] {
+            let input = make_speech(level);
+            let dry_rms = rms(&input[measure_start..]);
+
+            for preset in builtin_presets() {
+                let mut proc = VoiceLabProcessor::new(sr);
+                assert!(proc.apply_preset(&preset.id));
+
+                let mut output = input.clone();
+                proc.process_buffer(&mut output);
+
+                let out_rms = rms(&output[measure_start..]);
+                let diff_db = 20.0 * (out_rms / dry_rms).log10();
+                assert!(
+                    diff_db.abs() <= 2.5,
+                    "Preset '{}' at input RMS {:.2} drifted by {:.2} dB (dry={:.4}, out={:.4})",
+                    preset.id,
+                    level,
+                    diff_db,
+                    dry_rms,
+                    out_rms
+                );
+            }
+        }
     }
 
     #[test]
