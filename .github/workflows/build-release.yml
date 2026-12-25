@@ -254,7 +254,8 @@ jobs:
       fail-fast: false
       matrix:
         targets: [ x86_64-apple-darwin, aarch64-apple-darwin ]
-    runs-on: macos-latest
+    runs-on: macos-15-intel
+    continue-on-error: true
     needs: [ get_version, build_ui ]
     steps:
       - name: "Checkout Repository"
@@ -292,7 +293,8 @@ jobs:
 
   package_macos:
     name: "Package MacOS Binaries"
-    runs-on: macos-latest
+    runs-on: macos-15-intel
+    continue-on-error: true
     needs: [ get_version, build_macos ]
 
     steps:

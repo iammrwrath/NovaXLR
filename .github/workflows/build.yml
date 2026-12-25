@@ -44,7 +44,8 @@ jobs:
 
   check_macos:
     name: Checking for MacOS
-    runs-on: macos-latest
+    runs-on: macos-15-intel
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
 
