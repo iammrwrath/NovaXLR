@@ -43,7 +43,7 @@
 * **Obsidian Studio UI & Live Hardware Visualiser**: Deep obsidian backdrop (`#080a0e`), translucent glass panels, frameless native desktop wrapper, a live Telemetry HUD (`Profile`, `Mic Profile`, `Device`, `Status`), and an interactive clickable GoXLR / GoXLR Mini hardware visualiser.
 * **Full Audio Mixer & Submixes**: Precision fader control over 8 input channels (`Microphone`, `Voice Chat`, `Music`, `Game`, `Console`, `Line In`, `System`, `Samples`) and 3 output channels (`Line Out`, `Headphones`, `Mic Monitor`) with independent Submix routing support.
 * **Microphone Studio & Profiles**: Complete vocal chain with Mic Setup, Noise Gate, Multi-Band Equaliser, Compressor, De-Esser, Bleep controls, and quick-switchable Mic Profiles.
-* **NovaXLR VoiceLab FX (Software DSP + Hardware FX)**: 15+ built-in real-time software DSP voice presets across `Characters`, `Sci-Fi & Robot`, `Devices`, `Spaces`, and `Memes & Fun`—available on both **GoXLR Mini** and **GoXLR Full**—plus full hardware Voice FX (`Reverb`, `Echo`, `Pitch`, `Gender`, `Megaphone`, `Robot`, `HardTune`, and 6 preset banks) on GoXLR Full.
+* **NovaXLR VoiceLab FX (Software DSP + Hardware FX)**: 15+ built-in real-time software DSP voice presets with **RNNoise AI Noise Suppression** across `Characters`, `Sci-Fi & Robot`, `Devices`, `Spaces`, and `Memes & Fun`—available on both **GoXLR Mini** and **GoXLR Full**—plus full hardware Voice FX (`Reverb`, `Echo`, `Pitch`, `Gender`, `Megaphone`, `Robot`, `HardTune`, and 6 preset banks) on GoXLR Full.
 * **Software Soundboard & Hardware Sampler**: Searchable built-in Soundboard for both GoXLR Mini and GoXLR Full with folder/category pills, inline folder creation, automatic `.wav`, `.mp3`, `.ogg`, and `.flac` discovery, and 1-click **Stop All**. GoXLR Full also includes the 3-bank × 4-pad hardware Sampler with waveform editing.
 * **Hardware Button Mapping (Mini / Pro)**: Remap the physical **Bleep (`!@#$`)** button to trigger any Soundboard sample, or remap any **Fader Mute (A / B / C / D)** button to toggle a Voice FX preset or cycle through a **Random Voice FX Pool**.
 * **Audio Routing Matrix**: Clean 8×5 input-to-output routing grid (`Headphones`, `Stream Mix`, `Chat Mic`, `Sampler`, `Line Out`) with built-in feedback-loop protection.
@@ -115,9 +115,19 @@ NovaXLR includes an official Elgato Stream Deck plugin (`com.iammrwrath.novaxlr.
 
 ---
 
-## 📲 Download
+## 📲 Download & Installation
 
-Download the **NovaXLR Windows Installer** and **Stream Deck Plugin** from the [GitHub Releases](https://github.com/iammrwrath/NovaXLR/releases/latest) page.
+Download the latest **NovaXLR Windows Installer** and **Stream Deck Plugin** from the [GitHub Releases](https://github.com/iammrwrath/NovaXLR/releases/latest) page:
+
+* **Windows (x64)**: `NovaXLR-<version>.exe`
+* **Windows (ARM64)**: `NovaXLR-<version>-arm64.exe`
+* **Elgato Stream Deck Plugin**: `NovaXLR.streamDeckPlugin`
+
+### All-in-One Windows Setup
+The updated `NovaXLR-<version>.exe` installer handles everything automatically:
+* **Automatic GoXLR Driver Check**: Detects whether the official **TC-Helicon GoXLR Driver (v5.12)** is installed and can download & install it directly during setup.
+* **Bundled Runtimes**: Automatically installs Microsoft Edge WebView2 and the Visual C++ Redistributable if missing.
+* **Seamless Upgrades**: Safely stops running instances before upgrading and preserves your profiles and settings.
 
 > [!TIP]
 > **In-App Updates**: If you already have NovaXLR installed, open the app, click **Updates** (or the version chip on the titlebar), and select **Download & Install Update**.
