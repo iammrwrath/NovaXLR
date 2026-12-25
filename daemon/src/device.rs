@@ -3551,21 +3551,17 @@ impl<'a> Device<'a> {
             BasicOutputDevice::Sampler,
             true,
         );
-        let _ = self.profile.set_routing(
-            BasicInputDevice::Samples,
-            BasicOutputDevice::Sampler,
-            false,
-        );
+        let _ =
+            self.profile
+                .set_routing(BasicInputDevice::Samples, BasicOutputDevice::Sampler, false);
         let _ = self.profile.set_routing(
             BasicInputDevice::Microphone,
             BasicOutputDevice::ChatMic,
             false,
         );
-        let _ = self.profile.set_routing(
-            BasicInputDevice::Samples,
-            BasicOutputDevice::ChatMic,
-            true,
-        );
+        let _ =
+            self.profile
+                .set_routing(BasicInputDevice::Samples, BasicOutputDevice::ChatMic, true);
         let _ = self.apply_routing(BasicInputDevice::Microphone).await;
         let _ = self.apply_routing(BasicInputDevice::Samples).await;
     }
