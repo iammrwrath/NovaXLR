@@ -63,6 +63,15 @@ pub struct Device<'a> {
     tap_tempo: VecDeque<Instant>,
     bleep_action: goxlr_ipc::HardwareButtonAction,
     fader_mute_actions: EnumMap<FaderName, goxlr_ipc::HardwareButtonAction>,
+    voicelab_saved_routing: Option<VoiceLabSavedRouting>,
+}
+
+#[derive(Debug, Copy, Clone)]
+struct VoiceLabSavedRouting {
+    mic_to_chat_mic: bool,
+    mic_to_sampler: bool,
+    samples_to_chat_mic: bool,
+    samples_to_sampler: bool,
 }
 
 #[derive(Debug, Default, Copy, Clone)]
@@ -232,6 +241,7 @@ impl<'a> Device<'a> {
             tap_tempo: VecDeque::with_capacity(4),
             bleep_action: goxlr_ipc::HardwareButtonAction::Default,
             fader_mute_actions: EnumMap::default(),
+            voicelab_saved_routing: None,
         };
 
         device.apply_profile(None).await?;
@@ -2699,12 +2709,9 @@ impl<'a> Device<'a> {
             }
             GoXLRCommand::SetVoiceLabPreset(preset_id) => {
                 if preset_id != "clean" {
-                    let _ = self.profile.set_routing(
-                        goxlr_types::InputDevice::Samples,
-                        goxlr_types::OutputDevice::ChatMic,
-                        false,
-                    );
-                    let _ = self.apply_routing(goxlr_types::InputDevice::Samples).await;
+                    self.enable_voicelab_routing().await;
+                } else {
+                    self.restore_voicelab_routing().await;
                 }
                 if self.audio_handler.is_none() {
                     self.audio_handler = Some(AudioHandler::new_soundboard_only());
@@ -2715,12 +2722,9 @@ impl<'a> Device<'a> {
             }
             GoXLRCommand::SetVoiceLabEnabled(enabled) => {
                 if enabled {
-                    let _ = self.profile.set_routing(
-                        goxlr_types::InputDevice::Samples,
-                        goxlr_types::OutputDevice::ChatMic,
-                        false,
-                    );
-                    let _ = self.apply_routing(goxlr_types::InputDevice::Samples).await;
+                    self.enable_voicelab_routing().await;
+                } else {
+                    self.restore_voicelab_routing().await;
                 }
                 if self.audio_handler.is_none() {
                     self.audio_handler = Some(AudioHandler::new_soundboard_only());
@@ -3528,6 +3532,69 @@ impl<'a> Device<'a> {
         };
 
         Ok(())
+    }
+
+    async fn enable_voicelab_routing(&mut self) {
+        if self.voicelab_saved_routing.is_none() {
+            let mic_router = self.profile.get_router(BasicInputDevice::Microphone);
+            let samples_router = self.profile.get_router(BasicInputDevice::Samples);
+            self.voicelab_saved_routing = Some(VoiceLabSavedRouting {
+                mic_to_chat_mic: mic_router[BasicOutputDevice::ChatMic],
+                mic_to_sampler: mic_router[BasicOutputDevice::Sampler],
+                samples_to_chat_mic: samples_router[BasicOutputDevice::ChatMic],
+                samples_to_sampler: samples_router[BasicOutputDevice::Sampler],
+            });
+        }
+
+        let _ = self.profile.set_routing(
+            BasicInputDevice::Microphone,
+            BasicOutputDevice::Sampler,
+            true,
+        );
+        let _ = self.profile.set_routing(
+            BasicInputDevice::Samples,
+            BasicOutputDevice::Sampler,
+            false,
+        );
+        let _ = self.profile.set_routing(
+            BasicInputDevice::Microphone,
+            BasicOutputDevice::ChatMic,
+            false,
+        );
+        let _ = self.profile.set_routing(
+            BasicInputDevice::Samples,
+            BasicOutputDevice::ChatMic,
+            true,
+        );
+        let _ = self.apply_routing(BasicInputDevice::Microphone).await;
+        let _ = self.apply_routing(BasicInputDevice::Samples).await;
+    }
+
+    async fn restore_voicelab_routing(&mut self) {
+        if let Some(saved) = self.voicelab_saved_routing.take() {
+            let _ = self.profile.set_routing(
+                BasicInputDevice::Microphone,
+                BasicOutputDevice::ChatMic,
+                saved.mic_to_chat_mic,
+            );
+            let _ = self.profile.set_routing(
+                BasicInputDevice::Microphone,
+                BasicOutputDevice::Sampler,
+                saved.mic_to_sampler,
+            );
+            let _ = self.profile.set_routing(
+                BasicInputDevice::Samples,
+                BasicOutputDevice::ChatMic,
+                saved.samples_to_chat_mic,
+            );
+            let _ = self.profile.set_routing(
+                BasicInputDevice::Samples,
+                BasicOutputDevice::Sampler,
+                saved.samples_to_sampler,
+            );
+            let _ = self.apply_routing(BasicInputDevice::Microphone).await;
+            let _ = self.apply_routing(BasicInputDevice::Samples).await;
+        }
     }
 
     async fn apply_routing(&mut self, input: BasicInputDevice) -> Result<()> {

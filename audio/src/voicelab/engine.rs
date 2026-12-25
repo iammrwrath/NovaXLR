@@ -173,6 +173,13 @@ fn run_worker(
                     .or_else(|| {
                         host.input_devices().ok()?.find(|d| {
                             d.name()
+                                .map(|n| n.to_lowercase().contains("sampler"))
+                                .unwrap_or(false)
+                        })
+                    })
+                    .or_else(|| {
+                        host.input_devices().ok()?.find(|d| {
+                            d.name()
                                 .map(|n| n.to_lowercase().contains("chat mic"))
                                 .unwrap_or(false)
                         })
