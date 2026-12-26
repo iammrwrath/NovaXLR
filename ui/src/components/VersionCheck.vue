@@ -1,17 +1,6 @@
 <template>
-  <div v-if="hasVersion()" class="version-container">
-    <button class="version-pill" @click="openAppUpdates" :title="$t('message.system.appUpdate.title')">
-      <span class="app-name">NovaXLR</span>
-      <span class="version-tag">v{{ getVersion() }}</span>
-      <span v-if="outdated()" class="update-indicator available">
-        <font-awesome-icon icon="fa-solid fa-cloud-arrow-down" class="update-icon" />
-        <span class="update-text">{{ $t('message.versionCheck.updateAvailable') }}</span>
-      </span>
-      <span v-else class="update-indicator uptodate" :title="$t('message.versionCheck.upToDate')">
-        <span class="uptodate-dot"></span>
-      </span>
-    </button>
-    <span v-if="firmware_different()" class="firmware-tag">
+  <div v-if="firmware_different()" class="version-container">
+    <span class="firmware-tag">
       <span class="click" @click="$emit('firmware-click')">{{ $t('message.versionCheck.firmwareDirectionAvailable', { direction: getFirmwareDirectionLabel() }) }}</span>
     </span>
   </div>
