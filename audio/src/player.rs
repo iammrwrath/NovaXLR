@@ -90,7 +90,7 @@ impl Player {
             hint.with_extension(extension_str);
         }
 
-        let media_source = Box::new(File::open(file).unwrap());
+        let media_source = Box::new(File::open(file)?);
         let stream = MediaSourceStream::new(media_source, Default::default());
 
         let format_options = Default::default();
@@ -272,15 +272,6 @@ impl Player {
                         buf.copy_interleaved_ref(decoded);
                         let mut samples = buf.samples().to_vec();
 
-                        if mono_playback {
-                            let mut buffer = vec![];
-                            samples.iter().for_each(|s| {
-                                buffer.push(*s);
-                                buffer.push(*s)
-                            });
-                            samples = buffer;
-                        }
-
                         if let Some(ref mut ebu_r128) = ebu_r128 {
                             ebu_r128.add_frames_f32(samples.as_slice())?;
                             samples_processed += samples.len() as u64;
@@ -329,9 +320,19 @@ impl Player {
                             }
                         }
 
-                        // Flush the samples to the Audio Stream..
+                        // Flush the samples to the Audio Stream (duplicating mono to stereo here so
+                        // EBU R128, fade, progress, and stop_sample use the native channel count).
                         if let Some(audio_output) = &mut audio_output {
-                            audio_output.write(&samples).unwrap()
+                            if mono_playback {
+                                let mut stereo = Vec::with_capacity(samples.len() * 2);
+                                for &s in &samples {
+                                    stereo.push(s);
+                                    stereo.push(s);
+                                }
+                                audio_output.write(&stereo)?;
+                            } else {
+                                audio_output.write(&samples)?;
+                            }
                         }
 
                         samples_processed += samples.len() as u64;

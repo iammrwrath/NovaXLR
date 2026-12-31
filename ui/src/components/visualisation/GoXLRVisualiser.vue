@@ -70,7 +70,7 @@ export default {
         }
 
         // Full GoXLR FX toggle buttons
-        const fxButton = el.closest(".area .effects .fx-buttons > g");
+        const fxButton = el.closest(".area .effects .buttons > g");
         if (fxButton && fxButton.id) {
           return { type: "fx", target: fxButton.id };
         }

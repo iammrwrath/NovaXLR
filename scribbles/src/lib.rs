@@ -119,7 +119,7 @@ fn load_grayscale_image(path: PathBuf) -> Result<DynamicImage> {
 
     let mut img = img.grayscale();
 
-    if img.color() == ColorType::La8 || img.color() == ColorType::L16 {
+    if img.color() == ColorType::La8 || img.color() == ColorType::La16 {
         // Ensure any fully transparent pixels are white..
         for (x, y, pixel) in img.clone().pixels() {
             if pixel[3] == 0 {

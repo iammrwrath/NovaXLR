@@ -59,12 +59,19 @@ pub fn set_autostart(enabled: bool) -> Result<()> {
             .join("LaunchAgents")
             .join(PLIST_FILENAME);
 
-        if path.exists() && !enabled {
-            return fs::remove_file(path).map_err(anyhow::Error::from);
+        if !enabled {
+            if path.exists() {
+                return fs::remove_file(path).map_err(anyhow::Error::from);
+            }
+            return Ok(());
         }
 
-        if path.exists() && enabled {
+        if path.exists() {
             bail!("Autostart Already Present");
+        }
+
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
         }
 
         let executable = env::current_exe()?;

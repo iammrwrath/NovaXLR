@@ -881,7 +881,7 @@ impl<'a> Device<'a> {
             self.profile.get_mute_chat_button_state();
 
         if muted_to_x || muted_to_all {
-            self.handle_cough_mute(true, false, false, false).await?;
+            self.handle_cough_mute(false, true, false, false).await?;
         }
 
         Ok(())
@@ -1976,7 +1976,7 @@ impl<'a> Device<'a> {
                 self.profile.set_chat_mute_button_behaviour(mute_function);
 
                 // Reapply the Cough settings from the profile
-                self.apply_cough_from_profile()?;
+                self.apply_cough_from_profile(true)?;
                 self.apply_routing(BasicInputDevice::Microphone).await?;
             }
             GoXLRCommand::SetCoughIsHold(is_hold) => {
@@ -2664,15 +2664,17 @@ impl<'a> Device<'a> {
                 self.update_button_states()?;
             }
             GoXLRCommand::PlaySoundboardFile(relative_path) => {
-                if relative_path.contains("..")
-                    || relative_path.starts_with('/')
-                    || relative_path.starts_with('\\')
+                let rel_path = std::path::Path::new(&relative_path);
+                if relative_path.is_empty()
+                    || !rel_path
+                        .components()
+                        .all(|c| matches!(c, std::path::Component::Normal(_)))
                 {
                     bail!("Invalid sample path: {}", relative_path);
                 }
 
                 let samples_dir = self.settings.get_samples_directory().await;
-                let full_path = samples_dir.join(&relative_path);
+                let full_path = samples_dir.join(rel_path);
                 if !full_path.exists() {
                     bail!("Sample file not found: {}", relative_path);
                 }
@@ -2708,29 +2710,29 @@ impl<'a> Device<'a> {
                 self.update_button_states()?;
             }
             GoXLRCommand::SetVoiceLabPreset(preset_id) => {
-                if preset_id != "clean" {
-                    self.enable_voicelab_routing().await;
-                } else {
-                    self.restore_voicelab_routing().await;
-                }
                 if self.audio_handler.is_none() {
                     self.audio_handler = Some(AudioHandler::new_soundboard_only());
                 }
                 if let Some(audio_handler) = &mut self.audio_handler {
                     audio_handler.set_voicelab_preset(&preset_id)?;
                 }
-            }
-            GoXLRCommand::SetVoiceLabEnabled(enabled) => {
-                if enabled {
+                if preset_id != "clean" {
                     self.enable_voicelab_routing().await;
                 } else {
                     self.restore_voicelab_routing().await;
                 }
+            }
+            GoXLRCommand::SetVoiceLabEnabled(enabled) => {
                 if self.audio_handler.is_none() {
                     self.audio_handler = Some(AudioHandler::new_soundboard_only());
                 }
                 if let Some(audio_handler) = &mut self.audio_handler {
                     audio_handler.set_voicelab_enabled(enabled)?;
+                }
+                if enabled {
+                    self.enable_voicelab_routing().await;
+                } else {
+                    self.restore_voicelab_routing().await;
                 }
             }
             GoXLRCommand::SetVoiceLabDevices(input, output) => {
@@ -2898,6 +2900,8 @@ impl<'a> Device<'a> {
                     false,
                 )?;
 
+                self.apply_mic_profile().await?;
+
                 // Save the new name in the settings
                 self.settings
                     .set_device_mic_profile_name(self.serial(), mic_profile_name.as_str())
@@ -2938,7 +2942,7 @@ impl<'a> Device<'a> {
                                 self.mic_profile = profile;
 
                                 debug!("Overwriting existing corrupt profile..");
-                                self.profile.save(&path, true)?;
+                                self.mic_profile.save(&path, true)?;
                             }
                             Err(e) => {
                                 bail!("Failed to Load backup profile: {}", e);
@@ -3118,7 +3122,7 @@ impl<'a> Device<'a> {
                         self.profile.set_mute_chat_button_blink(true);
                     }
                 }
-                self.apply_cough_from_profile()?;
+                self.apply_cough_from_profile(false)?;
                 self.apply_effects(LinkedHashSet::from_iter([EffectKey::MicInputMute]))?;
                 self.apply_routing(BasicInputDevice::Microphone).await?;
                 self.update_button_states()?;
@@ -3693,13 +3697,13 @@ impl<'a> Device<'a> {
         Ok(())
     }
 
-    fn apply_cough_from_profile(&mut self) -> Result<()> {
+    fn apply_cough_from_profile(&mut self, clear_hold_state: bool) -> Result<()> {
         // As above, but applies the cough profile.
         let (mute_toggle, muted_to_x, muted_to_all, mute_function) =
             self.profile.get_mute_chat_button_state();
 
-        // Firstly, if toggle is to hold and anything is muted, clear it.
-        if !mute_toggle && muted_to_x {
+        // Firstly, if toggle is to hold and anything is muted, clear it when requested.
+        if clear_hold_state && !mute_toggle && muted_to_x {
             self.profile.set_mute_chat_button_on(false);
             self.profile.set_mute_chat_button_blink(false);
             return Ok(());
@@ -3939,7 +3943,7 @@ impl<'a> Device<'a> {
         for channel in ChannelName::iter() {
             if channel == ChannelName::Mic {
                 debug!("Applying Microphone Mute State");
-                self.apply_cough_from_profile()?;
+                self.apply_cough_from_profile(true)?;
             } else if let Some(fader) = self.profile.get_fader_from_channel(channel) {
                 debug!("Channel {} on Fader, Loading State from Profile", channel);
                 if let Some(current) = &current {

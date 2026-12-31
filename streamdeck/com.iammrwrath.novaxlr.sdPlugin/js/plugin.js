@@ -286,7 +286,7 @@ function handleKeyDown(action, context, settings) {
 
     case "com.iammrwrath.novaxlr.volume":
       if (settings.channel) {
-        const currentVol = (mixer.levels && mixer.levels.volumes && mixer.levels.volumes[settings.channel]) || 128;
+        const currentVol = (mixer.levels && mixer.levels.volumes && mixer.levels.volumes[settings.channel]) ?? 128;
         const delta = settings.step || 10;
         const newVol = Math.max(0, Math.min(255, currentVol + delta));
         sendDaemonCommand({ SetVolume: [settings.channel, newVol] });
@@ -340,7 +340,7 @@ function handleDialRotate(action, context, payload) {
   const ticks = payload.ticks || 0;
   const step = 5;
 
-  const currentVol = (mixer.levels && mixer.levels.volumes && mixer.levels.volumes[channel]) || 128;
+  const currentVol = (mixer.levels && mixer.levels.volumes && mixer.levels.volumes[channel]) ?? 128;
   const newVol = Math.max(0, Math.min(255, currentVol + (ticks * step)));
   sendDaemonCommand({ SetVolume: [channel, newVol] });
 }
@@ -480,7 +480,7 @@ function updateActionUI(context) {
 
     case "com.iammrwrath.novaxlr.volume":
       const volCh = settings.channel || "Music";
-      const vol = (mixer.levels && mixer.levels.volumes && mixer.levels.volumes[volCh]) || 128;
+      const vol = (mixer.levels && mixer.levels.volumes && mixer.levels.volumes[volCh]) ?? 128;
       const pct = Math.round((vol / 255) * 100);
       setTitle(context, volCh + "\n" + pct + "%");
       break;

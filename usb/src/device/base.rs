@@ -51,7 +51,13 @@ pub trait GoXLRCommands: ExecutableGoXLR {
         let mut out = [0; 2];
         LittleEndian::write_u16(&mut out, category.id());
         let result = self.request_data(Command::SystemInfo(SupportsDCPCategory), &out)?;
-        Ok(LittleEndian::read_u16(&result) == 1)
+        if result.len() < 2 {
+            bail!(
+                "Invalid DCP category response length: expected >= 2, got {}",
+                result.len()
+            );
+        }
+        Ok(LittleEndian::read_u16(&result[..2]) == 1)
     }
 
     fn get_system_info(&mut self) -> Result<()> {
@@ -100,6 +106,12 @@ pub trait GoXLRCommands: ExecutableGoXLR {
             Command::GetHardwareInfo(HardwareInfoCommand::SerialNumber),
             &[],
         )?;
+        if result.len() < 24 {
+            bail!(
+                "Invalid serial number response length: expected >= 24, got {}",
+                result.len()
+            );
+        }
 
         let serial_slice = &result[..24];
         let serial_len = serial_slice
@@ -224,7 +236,13 @@ pub trait GoXLRCommands: ExecutableGoXLR {
 
     fn get_microphone_level(&mut self) -> Result<u16> {
         let result = self.request_data(Command::GetMicrophoneLevel, &[])?;
-        Ok(LittleEndian::read_u16(&result))
+        if result.len() < 2 {
+            bail!(
+                "Invalid microphone level response length: expected >= 2, got {}",
+                result.len()
+            );
+        }
+        Ok(LittleEndian::read_u16(&result[..2]))
     }
 
     fn set_effect_values(&mut self, effects: &[(EffectKey, i32)]) -> Result<()> {
@@ -253,6 +271,12 @@ pub trait GoXLRCommands: ExecutableGoXLR {
 
     fn get_button_states(&mut self) -> Result<CurrentButtonStates> {
         let result = self.request_data(Command::GetButtonStates, &[])?;
+        if result.len() < 12 {
+            bail!(
+                "Invalid button states response length: expected >= 12, got {}",
+                result.len()
+            );
+        }
         let mut pressed = EnumSet::empty();
         let mut mixers = [0; 4];
         let mut encoders = [0; 4];
@@ -302,7 +326,7 @@ pub trait GoXLRCommands: ExecutableGoXLR {
         command[3] = modifier2;
         command[4] = waterfall as u8;
 
-        let _ = self.request_data(Command::SetAnimationMode, &command);
+        self.request_data(Command::SetAnimationMode, &command)?;
         Ok(())
     }
 
@@ -312,6 +336,12 @@ pub trait GoXLRCommands: ExecutableGoXLR {
             Command::ExecuteFirmwareUpdateCommand(FirmwareCommand::START),
             &[],
         )?;
+        if result.len() < 4 {
+            bail!(
+                "Invalid firmware start response length: expected >= 4, got {}",
+                result.len()
+            );
+        }
         let code = LittleEndian::read_u32(&result[0..4]);
         if code != 0 {
             bail!("Invalid Response Received!");
@@ -375,6 +405,12 @@ pub trait GoXLRCommands: ExecutableGoXLR {
             Command::ExecuteFirmwareUpdateAction(FirmwareAction::VALIDATE),
             &packet,
         )?;
+        if result.len() < 8 {
+            bail!(
+                "Invalid firmware validate response length: expected >= 8, got {}",
+                result.len()
+            );
+        }
 
         // Grab the Hash and Count from the result..
         let hash = LittleEndian::read_u32(&result[0..4]);
@@ -388,8 +424,14 @@ pub trait GoXLRCommands: ExecutableGoXLR {
             Command::ExecuteFirmwareUpdateCommand(FirmwareCommand::VERIFY),
             &[],
         )?;
+        if result.len() < 4 {
+            bail!(
+                "Invalid firmware verify response length: expected >= 4, got {}",
+                result.len()
+            );
+        }
 
-        let output = LittleEndian::read_u32(&result);
+        let output = LittleEndian::read_u32(&result[..4]);
         if output != 0 {
             bail!("Unexpected Result from Verify: {}", output);
         }
@@ -460,8 +502,14 @@ pub trait GoXLRCommands: ExecutableGoXLR {
             Command::ExecuteFirmwareUpdateCommand(FirmwareCommand::FINALISE),
             &[],
         )?;
+        if result.len() < 4 {
+            bail!(
+                "Invalid firmware finalise response length: expected >= 4, got {}",
+                result.len()
+            );
+        }
 
-        let output = LittleEndian::read_u32(&result);
+        let output = LittleEndian::read_u32(&result[..4]);
         if output != 0 {
             bail!("Unexpected Result from Finalise: {}", output);
         }
@@ -523,7 +571,13 @@ pub trait GoXLRCommands: ExecutableGoXLR {
             Command::ExecuteFirmwareUpdateCommand(FirmwareCommand::ABORT),
             &[],
         )?;
-        let value = LittleEndian::read_u32(&result);
+        if result.len() < 4 {
+            bail!(
+                "Invalid firmware abort response length: expected >= 4, got {}",
+                result.len()
+            );
+        }
+        let value = LittleEndian::read_u32(&result[..4]);
         Ok(value)
     }
 
@@ -532,8 +586,14 @@ pub trait GoXLRCommands: ExecutableGoXLR {
             Command::ExecuteFirmwareUpdateCommand(FirmwareCommand::REBOOT),
             &[],
         )?;
+        if result.len() < 4 {
+            bail!(
+                "Invalid firmware reboot response length: expected >= 4, got {}",
+                result.len()
+            );
+        }
 
-        let output = LittleEndian::read_u32(&result);
+        let output = LittleEndian::read_u32(&result[..4]);
         if output != 0 {
             bail!("Unexpected Result from Reboot: {}", output);
         }

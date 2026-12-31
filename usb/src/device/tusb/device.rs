@@ -11,13 +11,11 @@ use byteorder::{ByteOrder, LittleEndian};
 use goxlr_types::{DriverInterface, VersionNumber};
 use log::{debug, error, warn};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc as std_mpsc};
 use std::thread;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
-use tokio::sync::mpsc;
 use tokio::sync::mpsc::Sender;
-use tokio::sync::mpsc::error::TryRecvError;
 
 pub struct TUSBAudioGoXLR {
     // Basic Device Information..
@@ -35,6 +33,13 @@ pub struct TUSBAudioGoXLR {
 
     // Thread states
     stopped: Arc<AtomicBool>,
+}
+
+impl Drop for TUSBAudioGoXLR {
+    fn drop(&mut self) {
+        self.stopped.store(true, Ordering::Relaxed);
+        let _ = self.handle.close_handle();
+    }
 }
 
 impl TUSBAudioGoXLR {
@@ -56,33 +61,26 @@ impl TUSBAudioGoXLR {
         let _ = self.handle.close_handle();
         self.stopped.store(true, Ordering::Relaxed);
 
-        if let Some(daemon_identifier) = &*self.daemon_identifier.lock().unwrap() {
-            let _ = self.disconnect_sender.try_send(daemon_identifier.clone());
+        let id = self.daemon_identifier.lock().unwrap().clone();
+        if let Some(daemon_identifier) = id {
+            let _ = self.disconnect_sender.try_send(daemon_identifier);
         }
     }
 
     fn await_data(&mut self) -> bool {
-        // This is probably not the smartest way of doing this, but attempting to use a tokio future
-        // against block_on can cause some weird runtime issues, and never resolve. Given that we
-        // know a read event will return incredibly quickly, we can slap a loop in to wait for the
-        // data.
-
-        let timeout = Instant::now() + Duration::from_secs(1);
-        loop {
-            if Instant::now() > timeout {
-                // We've hit a timeout, don't infinite loop, instead throw as error.
+        match self
+            .event_receivers
+            .data_read
+            .recv_timeout(Duration::from_secs(1))
+        {
+            Ok(result) => result,
+            Err(std_mpsc::RecvTimeoutError::Timeout) => {
                 warn!("Timeout Awaiting Response..");
-                return false;
+                false
             }
-
-            let result = self.event_receivers.data_read.try_recv();
-            match result {
-                Ok(result) => break result,
-                Err(TryRecvError::Disconnected) => {
-                    warn!("Channel has been Disconnected");
-                    break false;
-                }
-                Err(_) => continue,
+            Err(std_mpsc::RecvTimeoutError::Disconnected) => {
+                warn!("Channel has been Disconnected");
+                false
             }
         }
     }
@@ -129,7 +127,7 @@ impl AttachGoXLR for TUSBAudioGoXLR {
         let handle = DeviceHandle::from_device(device)?;
 
         // Spawn the Event handler thread..
-        let (data_sender, data_receiver) = mpsc::channel(1);
+        let (data_sender, data_receiver) = std_mpsc::sync_channel(1);
 
         // In this case, we spawn a thread to manage windows events..
         let event_receivers = EventChannelReceiver {
@@ -200,6 +198,7 @@ impl AttachGoXLR for TUSBAudioGoXLR {
 
         // Wait for the response event, then read..
         if !goxlr.await_data() {
+            goxlr.stopped.store(true, Ordering::Relaxed);
             bail!("Error received from Event Handler..");
         }
 
@@ -256,10 +255,12 @@ impl ExecutableGoXLR for TUSBAudioGoXLR {
             self.command_count += 1;
         }
 
+        let body_len = u16::try_from(body.len())
+            .map_err(|_| anyhow::anyhow!("USB request body too large: {} bytes", body.len()))?;
         let command_index = self.command_count;
         let mut full_request = vec![0; 16];
         LittleEndian::write_u32(&mut full_request[0..4], command.command_id());
-        LittleEndian::write_u16(&mut full_request[4..6], body.len() as u16);
+        LittleEndian::write_u16(&mut full_request[4..6], body_len);
         LittleEndian::write_u16(&mut full_request[6..8], command_index);
         full_request.extend(body);
 
@@ -322,8 +323,8 @@ impl ExecutableGoXLR for TUSBAudioGoXLR {
             bail!("Invalid Response");
         }
 
-        let response = response_header.split_off(16);
-        let response_length = LittleEndian::read_u16(&response_header[4..6]);
+        let mut response = response_header.split_off(16);
+        let response_length = LittleEndian::read_u16(&response_header[4..6]) as usize;
         let response_command_index = LittleEndian::read_u16(&response_header[6..8]);
 
         if response_command_index != command_index {
@@ -349,7 +350,14 @@ impl ExecutableGoXLR for TUSBAudioGoXLR {
             };
         }
 
-        debug_assert!(response.len() == response_length as usize);
+        if response.len() < response_length {
+            bail!(
+                "Truncated USB response from GoXLR: header declared {} bytes, received {}",
+                response_length,
+                response.len()
+            );
+        }
+        response.truncate(response_length);
         Ok(response)
     }
 

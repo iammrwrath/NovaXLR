@@ -39,6 +39,12 @@ pub struct GoXLRUSB {
     timeout: Duration,
 }
 
+impl Drop for GoXLRUSB {
+    fn drop(&mut self) {
+        self.stopping.store(true, Ordering::Relaxed);
+    }
+}
+
 impl GoXLRUSB {
     fn find_device(device: GoXLRDevice) -> Result<(Device<GlobalContext>, DeviceDescriptor)> {
         if let Ok(devices) = rusb::devices() {
@@ -54,10 +60,10 @@ impl GoXLRUSB {
         bail!("Specified Device not Found!")
     }
 
-    fn trigger_disconnect(&mut self) -> Result<()> {
+    fn trigger_disconnect(&mut self) {
         // If this function has already been called further up the stack, don't run it.
         if self.disconnecting {
-            return Ok(());
+            return;
         }
 
         // Flag this device as possibly disconnecting..
@@ -67,15 +73,18 @@ impl GoXLRUSB {
         if self.is_connected() {
             // We're still connected, reset the disconnecting flag
             self.disconnecting = false;
-            return Ok(());
+            return;
         }
 
         if let Some(identifier) = &self.identifier {
             self.stopping.store(true, Ordering::Relaxed);
-            self.disconnect_sender.try_send(identifier.clone())?;
-            return Ok(());
+            if let Err(e) = self.disconnect_sender.try_send(identifier.clone()) {
+                warn!("Unable to send disconnect notification: {}", e);
+            }
+            return;
         }
-        bail!("Unable to Disconnect, Identifier not Found!");
+        self.disconnecting = false;
+        debug!("Unable to Disconnect, Identifier not Found!");
     }
 
     pub(crate) fn write_class_control(
@@ -249,13 +258,9 @@ impl AttachGoXLR for GoXLRUSB {
                 let event = event_id.clone();
 
                 // Only send an event if we have the capacity to do so..
-                if sender.capacity() > 0 {
-                    if !sender.is_closed() {
-                        sender.send(event).await.expect("Error Sending Event");
-                    } else {
-                        warn!("Sender Closed for {}", event);
-                        break;
-                    }
+                if sender.capacity() > 0 && sender.send(event.clone()).await.is_err() {
+                    warn!("Sender Closed for {}", event);
+                    break;
                 }
 
                 tokio::time::sleep(Duration::from_millis(poll_millis)).await;
@@ -302,17 +307,24 @@ impl ExecutableGoXLR for GoXLRUSB {
             self.command_count += 1;
         }
 
+        let body_len = match u16::try_from(body.len()) {
+            Ok(len) => len,
+            Err(_) => {
+                self.pause_polling.store(false, Ordering::Relaxed);
+                bail!("USB request body too large: {} bytes", body.len());
+            }
+        };
         let command_index = self.command_count;
         let mut full_request = vec![0; 16];
         LittleEndian::write_u32(&mut full_request[0..4], command.command_id());
-        LittleEndian::write_u16(&mut full_request[4..6], body.len() as u16);
+        LittleEndian::write_u16(&mut full_request[4..6], body_len);
         LittleEndian::write_u16(&mut full_request[6..8], command_index);
         full_request.extend(body);
 
         if let Err(error) = self.write_control(2, 0, 0, &full_request) {
             debug!("Error when attempting to write control.");
             self.pause_polling.store(false, Ordering::Relaxed);
-            self.trigger_disconnect()?;
+            self.trigger_disconnect();
             bail!(error);
         }
 
@@ -356,7 +368,7 @@ impl ExecutableGoXLR for GoXLRUSB {
                 } else {
                     // We can't read from this GoXLR, flag as disconnected.
                     self.pause_polling.store(false, Ordering::Relaxed);
-                    self.trigger_disconnect()?;
+                    self.trigger_disconnect();
                     warn!("Failed to receive response (Attempt 20 of 20), possible Dead GoXLR?");
                     return Err(Error::from(response_value.err().unwrap()));
                 }
@@ -366,7 +378,7 @@ impl ExecutableGoXLR for GoXLRUSB {
                 debug!("Error Occurred during packet read: {}", err);
 
                 self.pause_polling.store(false, Ordering::Relaxed);
-                self.trigger_disconnect()?;
+                self.trigger_disconnect();
                 return Err(Error::from(err));
             }
 
@@ -377,12 +389,12 @@ impl ExecutableGoXLR for GoXLRUSB {
                     response_header.len()
                 );
                 self.pause_polling.store(false, Ordering::Relaxed);
-                self.trigger_disconnect()?;
+                self.trigger_disconnect();
                 return Err(Error::from(Pipe));
             }
 
             response = response_header.split_off(16);
-            let response_length = LittleEndian::read_u16(&response_header[4..6]);
+            let response_length = LittleEndian::read_u16(&response_header[4..6]) as usize;
             let response_command_index = LittleEndian::read_u16(&response_header[6..8]);
 
             if response_command_index != command_index {
@@ -412,12 +424,20 @@ impl ExecutableGoXLR for GoXLRUSB {
                 } else {
                     debug!("Resync Failed, Throwing Error..");
                     self.pause_polling.store(false, Ordering::Relaxed);
-                    self.trigger_disconnect()?;
+                    self.trigger_disconnect();
                     Err(Error::from(rusb::Error::Other))
                 };
             }
 
-            debug_assert!(response.len() == response_length as usize);
+            if response.len() < response_length {
+                self.pause_polling.store(false, Ordering::Relaxed);
+                bail!(
+                    "Truncated USB response from GoXLR: header declared {} bytes, received {}",
+                    response_length,
+                    response.len()
+                );
+            }
+            response.truncate(response_length);
             break;
         }
 

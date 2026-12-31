@@ -122,10 +122,14 @@ impl CpalConfiguration {
 
         let available_hosts = cpal::available_hosts();
         for host_id in available_hosts {
-            let host = cpal::host_from_id(host_id).unwrap();
-            let devices = host.output_devices().unwrap();
-            for device in devices {
-                list.push(format!("{}*{}", host_id.name(), device.name().unwrap()));
+            if let Ok(host) = cpal::host_from_id(host_id)
+                && let Ok(devices) = host.output_devices()
+            {
+                for device in devices {
+                    if let Ok(name) = device.name() {
+                        list.push(format!("{}*{}", host_id.name(), name));
+                    }
+                }
             }
         }
         list
@@ -136,10 +140,14 @@ impl CpalConfiguration {
 
         let available_hosts = cpal::available_hosts();
         for host_id in available_hosts {
-            let host = cpal::host_from_id(host_id).unwrap();
-            let devices = host.input_devices().unwrap();
-            for device in devices {
-                list.push(format!("{}*{}", host_id.name(), device.name().unwrap()));
+            if let Ok(host) = cpal::host_from_id(host_id)
+                && let Ok(devices) = host.input_devices()
+            {
+                for device in devices {
+                    if let Ok(name) = device.name() {
+                        list.push(format!("{}*{}", host_id.name(), name));
+                    }
+                }
             }
         }
         list

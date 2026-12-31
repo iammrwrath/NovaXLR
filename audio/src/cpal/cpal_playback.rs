@@ -152,77 +152,79 @@ impl AudioOutput for CpalPlayback {
             return Ok(());
         }
 
-        let out_samples = if let Some(resampler) = &mut self.resampler {
-            // First thing we need to do, is append these samples to the input buffer..
-            //dst.extend(src.iter().map(|&s| s.into_sample()));
+        if let Some(resampler) = &mut self.resampler {
             resampler.input_buffer.extend(samples);
 
             let required_samples = resampler.input[0].capacity() * resampler.input.len();
-            if resampler.input_buffer.len() < required_samples {
-                // Don't do anything with these samples, we're not ready.
+            if required_samples == 0 {
                 return Ok(());
             }
 
-            // So, first problem we run into here, is that our samples are already
-            // interleaved, and our resampler expects them to not be, so lets split them.
-            resampler.input[0] = resampler.input_buffer.iter().step_by(2).copied().collect();
-            resampler.input[1] = resampler
-                .input_buffer
-                .iter()
-                .skip(1)
-                .step_by(2)
-                .copied()
-                .collect();
+            while resampler.input_buffer.len() >= required_samples {
+                let chunk: Vec<f32> = resampler.input_buffer.drain(..required_samples).collect();
 
-            // Attempt to perform the resample
-            let result = resampler.resampler.process_into_buffer(
-                &resampler.input,
-                &mut resampler.output,
-                None,
-            );
+                resampler.input[0] = chunk.iter().step_by(2).copied().collect();
+                resampler.input[1] = chunk.iter().skip(1).step_by(2).copied().collect();
 
-            // Regardless of whether this works or not, we should clear our buffer, lest we get stuck.
-            resampler.input_buffer.clear();
+                let result = resampler.resampler.process_into_buffer(
+                    &resampler.input,
+                    &mut resampler.output,
+                    None,
+                );
 
-            match result {
-                Ok(resample_result) => {
-                    // We need to re-interleave the results, channels * channel length
-                    let channels = resampler.output.len();
+                let out_slice: &[f32] = match result {
+                    Ok(resample_result) => {
+                        let channels = resampler.output.len();
+                        let length = resample_result.1 * channels;
 
-                    // Get the 'needed_len' from the resample result, it tells us how many samples
-                    // are coming out of the result, then multiply by channels.
-                    let length = resample_result.1 * channels;
-
-                    if resampler.interleaved.len() != length {
-                        resampler.interleaved.resize(length, 0_f32);
-                    }
-
-                    // Iterate over each frame, and replace the samples
-                    for (i, frame) in resampler.interleaved.chunks_exact_mut(channels).enumerate() {
-                        for (channel, sample) in frame.iter_mut().enumerate() {
-                            *sample = resampler.output[channel][i];
+                        if resampler.interleaved.len() != length {
+                            resampler.interleaved.resize(length, 0_f32);
                         }
-                    }
 
-                    // Send back the result as a slice
-                    resampler.interleaved.as_slice()
-                }
-                Err(err) => {
-                    debug!("Resampling Failed: {}, falling back", err);
-                    samples
+                        for (i, frame) in
+                            resampler.interleaved.chunks_exact_mut(channels).enumerate()
+                        {
+                            for (channel, sample) in frame.iter_mut().enumerate() {
+                                *sample = resampler.output[channel][i];
+                            }
+                        }
+
+                        resampler.interleaved.as_slice()
+                    }
+                    Err(err) => {
+                        debug!("Resampling Failed: {}, falling back", err);
+                        chunk.as_slice()
+                    }
+                };
+
+                let mut position = 0;
+                while position < out_slice.len() {
+                    if self.stream_closed.load(Ordering::Relaxed) {
+                        bail!("Stream has been closed");
+                    }
+                    if let Some(written) = self
+                        .buffer_producer
+                        .write_blocking_timeout(&out_slice[position..], Duration::from_millis(50))
+                    {
+                        position += written;
+                    }
                 }
             }
-        } else {
-            // No resampler needed, send back the samples
-            samples
-        };
+
+            return Ok(());
+        }
 
         let mut position = 0;
-        while let Some(written) = self
-            .buffer_producer
-            .write_blocking(out_samples.split_at(position).1)
-        {
-            position += written;
+        while position < samples.len() {
+            if self.stream_closed.load(Ordering::Relaxed) {
+                bail!("Stream has been closed");
+            }
+            if let Some(written) = self
+                .buffer_producer
+                .write_blocking_timeout(&samples[position..], Duration::from_millis(50))
+            {
+                position += written;
+            }
         }
 
         Ok(())
@@ -231,12 +233,10 @@ impl AudioOutput for CpalPlayback {
     fn flush(&mut self) {
         if let Some(resampler) = &mut self.resampler {
             let length = resampler.input_buffer.len();
-            let capacity = resampler.input_buffer.capacity();
+            let required_samples = resampler.input[0].capacity() * resampler.input.len();
 
-            if length != 0 {
-                // There's some stuff left in the buffer, fill the buffer to capacity to
-                // flush it through to the output buffer.
-                let filling_samples = vec![0.; capacity - length];
+            if length != 0 && required_samples > length {
+                let filling_samples = vec![0.0_f32; required_samples - length];
                 let _ = self.write(&filling_samples);
             }
         }

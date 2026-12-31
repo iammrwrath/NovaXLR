@@ -174,7 +174,10 @@ impl AudioHandler {
     fn get_output_device_patterns(&self) -> Vec<Regex> {
         let override_output = OVERRIDE_SAMPLER_OUTPUT.lock().unwrap().deref().clone();
         if let Some(device) = override_output {
-            return vec![Regex::new(&device).expect("Invalid Regex in Audio Handler")];
+            match Regex::new(&device) {
+                Ok(re) => return vec![re],
+                Err(e) => warn!("Invalid override sampler output regex '{}': {}", device, e),
+            }
         }
 
         let patterns = vec![
@@ -193,7 +196,10 @@ impl AudioHandler {
     fn get_input_device_patterns(&self) -> Vec<Regex> {
         let override_input = OVERRIDE_SAMPLER_INPUT.lock().unwrap().deref().clone();
         if let Some(device) = override_input {
-            return vec![Regex::new(&device).expect("Invalid Regex in Audio Handler")];
+            match Regex::new(&device) {
+                Ok(re) => return vec![re],
+                Err(e) => warn!("Invalid override sampler input regex '{}': {}", device, e),
+            }
         }
 
         let patterns = vec![
@@ -236,6 +242,7 @@ impl AudioHandler {
         {
             return;
         }
+        self.last_device_check = Some(Instant::now());
 
         let device_list = match is_output {
             true => goxlr_audio::get_audio_outputs(),

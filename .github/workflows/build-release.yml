@@ -333,7 +333,7 @@ jobs:
   publish_release:
     name: "Publish GitHub Release"
     needs: [ get_version, build_windows, build_linux, package_macos ]
-    if: always() && needs.build_windows.result == 'success'
+    if: always() && needs.get_version.result == 'success' && needs.build_windows.result == 'success' && needs.build_linux.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write

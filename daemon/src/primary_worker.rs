@@ -161,13 +161,17 @@ pub async fn spawn_usb_handler(
                                 error: None
                             };
 
-                            // Only create this if the serial is present..
+                            // Only update this if the serial is present in both maps.
                             if devices.contains_key(&serial) {
-                                // Get the current status..
-                                let state = devices_firmware.get_mut(&serial).unwrap();
-                                state.status = status;
-
-                                change_found = true;
+                                if let Some(state) = devices_firmware.get_mut(&serial) {
+                                    state.status = status;
+                                    change_found = true;
+                                } else {
+                                    warn!(
+                                        "Firmware state missing for connected device {}; ignoring status update",
+                                        serial
+                                    );
+                                }
                             }
                         }
                     }
@@ -277,7 +281,7 @@ pub async fn spawn_usb_handler(
                     let updated = device.update_state().await;
 
                     if let Ok(result) = updated {
-                        change_found = result;
+                        change_found |= result;
                     }
 
                     if let Err(error) = updated {
@@ -395,7 +399,7 @@ pub async fn spawn_usb_handler(
                                     PathTypes::MicProfiles => settings.get_mic_profile_directory().await,
                                     _ => {
                                         let _ = sender.send(Err(anyhow!("Invalid Path type Sent")));
-                                        return;
+                                        continue;
                                     }
                                 };
                                 let _ = sender.send(extract_defaults(path_type, &path));

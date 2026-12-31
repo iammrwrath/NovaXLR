@@ -14,13 +14,14 @@ use byteorder::{ByteOrder, LittleEndian};
 use lazy_static::lazy_static;
 use libloading::{Library, Symbol};
 use log::{debug, error, info, warn};
-use tokio::sync::mpsc::{Receiver, Sender};
+use std::sync::mpsc::{Receiver as SyncReceiver, SyncSender, TrySendError};
+use tokio::sync::mpsc::Sender;
 use widestring::U16CStr;
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
     CM_GET_DEVICE_INTERFACE_LIST_PRESENT, CM_Get_Device_Interface_List_SizeA,
     CM_Get_Device_Interface_ListA, CR_SUCCESS,
 };
-use windows::Win32::Foundation::{HANDLE, WAIT_TIMEOUT};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_TIMEOUT};
 use windows::Win32::System::Threading::{CreateEventA, WaitForSingleObject};
 use windows::core::GUID;
 use winreg::RegKey;
@@ -30,6 +31,14 @@ use goxlr_types::VersionNumber;
 
 use crate::device::base::GoXLRDevice;
 
+struct EventHandle(HANDLE);
+
+impl Drop for EventHandle {
+    fn drop(&mut self) {
+        let _ = unsafe { CloseHandle(self.0) };
+    }
+}
+
 // Define the Types of the various methods..
 type EnumerateDevices = unsafe extern "C" fn() -> u32;
 type GetDriverInfo = unsafe extern "C" fn(*mut DriverInfo) -> u32;
@@ -37,7 +46,7 @@ type GetAPIVersion = unsafe extern "C" fn() -> ApiVersion;
 type CheckAPIVersion = unsafe extern "C" fn(u32, u32) -> bool;
 type GetDeviceCount = unsafe extern "C" fn() -> u32;
 type OpenDeviceByIndex = unsafe extern "C" fn(u32, *mut u32) -> u32;
-type GetDeviceInstanceIdString = unsafe extern "C" fn(u32, *const u16, u32) -> u32;
+type GetDeviceInstanceIdString = unsafe extern "C" fn(u32, *mut u16, u32) -> u32;
 type GetDeviceProperties = unsafe extern "C" fn(u32, *mut Properties) -> u32;
 type GetUsbConfigDescriptor = unsafe extern "C" fn(u32, *mut u8, u32, &u32) -> u32;
 type VendorRequestOut =
@@ -81,7 +90,7 @@ fn locate_library() -> String {
 pub struct TUSBAudio<'lib> {
     // Need to enumerate..
     pnp_thread_running: Arc<Mutex<bool>>,
-    discovered_devices: Arc<Mutex<Vec<String>>>,
+    discovered_devices: Arc<Mutex<Vec<(u32, String)>>>,
 
     // API Related Commands
     get_api_version: Symbol<'lib, GetAPIVersion>,
@@ -219,6 +228,9 @@ impl TUSBAudio<'_> {
 
     fn get_error(&self, error: u32) -> String {
         let res = unsafe { (self.status_code_string)(error) };
+        if res.is_null() {
+            return format!("Unknown TUSBAudio error ({})", error);
+        }
         let text = unsafe { CStr::from_ptr(res) };
 
         text.to_string_lossy().to_string()
@@ -238,7 +250,7 @@ impl TUSBAudio<'_> {
             match self.open_device_by_index(i) {
                 Ok(handle) => {
                     match self.get_device_id_string(handle) {
-                        Ok(handle) => result_vec.push(handle),
+                        Ok(id) => result_vec.push((i, id)),
                         Err(e) => warn!("Unable to Open Device Handle: {}", e),
                     }
                     // Try to close it, just in case..
@@ -258,7 +270,12 @@ impl TUSBAudio<'_> {
     }
 
     pub fn get_devices(&self) -> Vec<String> {
-        self.discovered_devices.lock().unwrap().clone()
+        self.discovered_devices
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(_, id)| id.clone())
+            .collect()
     }
 
     fn get_device_count(&self) -> u32 {
@@ -283,16 +300,17 @@ impl TUSBAudio<'_> {
     }
 
     fn get_device_id_string(&self, handle: u32) -> Result<String> {
-        let buffer: Vec<u16> = Vec::with_capacity(256);
-        let buffer_pointer = buffer.as_ptr();
-        let result = unsafe { (self.get_device_id_string)(handle, buffer_pointer, 256) };
+        let mut buffer = [0_u16; 256];
+        let result = unsafe {
+            (self.get_device_id_string)(handle, buffer.as_mut_ptr(), buffer.len() as u32)
+        };
 
         if result != 0 {
             let error = self.get_error(result);
             bail!("Error Getting Device Id: {}", error);
         }
 
-        let device_id = unsafe { U16CStr::from_ptr_truncate(buffer_pointer, 256)? };
+        let device_id = U16CStr::from_slice_truncate(&buffer)?;
         Ok(device_id.to_string_lossy())
     }
 
@@ -304,12 +322,15 @@ impl TUSBAudio<'_> {
         index: u16,
         data: &[u8],
     ) -> Result<()> {
-        let data_length: u16 = data.len().try_into().unwrap();
+        let data_length: u16 = data
+            .len()
+            .try_into()
+            .map_err(|_| anyhow!("USB request payload too large: {} bytes", data.len()))?;
         let data_pointer = data.as_ptr();
 
         // The Driver writes number of bytes written to a buffer, so create it here.
-        let bytes_written_len: u32 = 64;
-        let mut bytes_written = Vec::with_capacity(bytes_written_len as usize);
+        let mut bytes_written = [0_u8; 64];
+        let bytes_written_len = bytes_written.len() as u32;
         let bytes_written_ptr = bytes_written.as_mut_ptr();
 
         let result = unsafe {
@@ -348,11 +369,14 @@ impl TUSBAudio<'_> {
         index: u16,
         length: usize,
     ) -> Result<Vec<u8>> {
-        let mut buffer: Vec<u8> = Vec::with_capacity(length);
+        let length_u16: u16 = length
+            .try_into()
+            .map_err(|_| anyhow!("USB response length too large: {}", length))?;
+        let mut buffer = vec![0_u8; length];
         let buffer_ptr = buffer.as_mut_ptr();
 
-        let buffer2_len = 64;
-        let mut buffer2: Vec<u8> = Vec::with_capacity(buffer2_len as usize);
+        let mut buffer2 = [0_u8; 64];
+        let buffer2_len = buffer2.len() as u32;
         let buffer2_ptr = buffer2.as_mut_ptr();
 
         // This likely has 'Bytes Returned' somewhere in there, we need to check for that!
@@ -364,7 +388,7 @@ impl TUSBAudio<'_> {
                 request as u32,
                 value as u32,
                 index,
-                length.try_into().unwrap(),
+                length_u16,
                 buffer_ptr,
                 buffer2_ptr,
                 buffer2_len,
@@ -376,11 +400,17 @@ impl TUSBAudio<'_> {
         }
 
         // Ok, Buffer2 contains a u32 containing the length of the returned response..
-        let len = unsafe { std::slice::from_raw_parts(buffer2_ptr, 4) };
-        let read_len = LittleEndian::read_u32(len);
+        let read_len = LittleEndian::read_u32(&buffer2[..4]) as usize;
+        if read_len > buffer.len() {
+            bail!(
+                "USB driver returned {} bytes, exceeding buffer capacity {}",
+                read_len,
+                buffer.len()
+            );
+        }
 
-        let data = unsafe { std::slice::from_raw_parts(buffer_ptr, read_len as usize) };
-        Ok(Vec::from(data))
+        buffer.truncate(read_len);
+        Ok(buffer)
     }
 
     pub fn open_device_by_identifier(&self, identifier: String) -> Result<u32> {
@@ -389,9 +419,9 @@ impl TUSBAudio<'_> {
             .lock()
             .unwrap()
             .iter()
-            .position(|id| identifier == id.clone())
+            .find_map(|(idx, id)| if *id == identifier { Some(*idx) } else { None })
             .ok_or_else(|| anyhow!("Cannot Find Device"))?;
-        self.open_device_by_index(device_index.try_into()?)
+        self.open_device_by_index(device_index)
     }
 
     fn open_device_by_index(&self, device_index: u32) -> Result<u32> {
@@ -424,18 +454,26 @@ impl TUSBAudio<'_> {
         let mut handle = TUSB_INTERFACE.open_device_by_identifier(device_identifier.clone())?;
 
         // Register a new windows event..
-        let event = unsafe { CreateEventA(None, false, false, None)? };
+        let event = match unsafe { CreateEventA(None, false, false, None) } {
+            Ok(ev) => ev,
+            Err(e) => {
+                let _ = TUSB_INTERFACE.close_device(handle);
+                return Err(e.into());
+            }
+        };
+        let _event_guard = EventHandle(event);
 
         // Register this event with the notifier..
         let result = unsafe { (self.register_device_notification)(handle, u32::MAX, event, 0) };
         if result != 0 {
+            let _ = TUSB_INTERFACE.close_device(handle);
             warn!("Unable to Register Notifications");
             bail!("Unable to register notifications");
         }
 
         // Assign useful variables for later :p
-        let buffer = vec![0_u8; 1024];
-        let buffer_ptr = &buffer as *const _ as *mut u8;
+        let mut buffer = [0_u8; 1024];
+        let buffer_ptr = buffer.as_mut_ptr();
 
         let mut response_len: u32 = 0;
         let len_ptr: *mut u32 = &mut response_len;
@@ -455,8 +493,15 @@ impl TUSBAudio<'_> {
             if wait_result != WAIT_TIMEOUT {
                 // Check the Queued Events :)
                 loop {
+                    response_len = 0;
                     let event_result = unsafe {
-                        (self.read_device_notification)(handle, &a, buffer_ptr, 1024, len_ptr)
+                        (self.read_device_notification)(
+                            handle,
+                            &a,
+                            buffer_ptr,
+                            buffer.len() as u32,
+                            len_ptr,
+                        )
                     };
                     if event_result != 0 {
                         // We've either hit the end of the list, or something's gone wrong, break
@@ -467,8 +512,16 @@ impl TUSBAudio<'_> {
                         break;
                     }
 
-                    let event_response =
-                        unsafe { std::slice::from_raw_parts(buffer_ptr, response_len as usize) };
+                    let resp_len = response_len as usize;
+                    if resp_len > buffer.len() {
+                        warn!(
+                            "Unexpected Event Response Length {} exceeds buffer size {}",
+                            resp_len,
+                            buffer.len()
+                        );
+                        continue;
+                    }
+                    let event_response = &buffer[..resp_len];
 
                     // Generally caused by an 'audio end' event.
                     if event_response.is_empty() {
@@ -486,30 +539,28 @@ impl TUSBAudio<'_> {
 
                     if event_response[0] == 1 && event_response[1] == 1 && event_response[2] == 1 {
                         // This event indicates something waiting to be read..
-                        let se = callbacks.data_read.blocking_send(true);
-                        if se.is_err() {
-                            // Something's gone horribly wrong!
-                            debug!("Send Failed: {:?}", se.err());
-                            terminator.store(true, Ordering::Relaxed);
-                            break;
+                        match callbacks.data_read.try_send(true) {
+                            Ok(()) | Err(TrySendError::Full(_)) => {}
+                            Err(TrySendError::Disconnected(_)) => {
+                                debug!("Send Failed: data_read channel disconnected");
+                                terminator.store(true, Ordering::Relaxed);
+                                break;
+                            }
                         }
                         continue;
                     }
 
-                    if event_response[0] == 1
-                        && event_response[1] == 1
-                        && event_response[2] == 0
-                        && let Some(identifier) = &*identifier.lock().unwrap()
-                    {
-                        // A button or fader interrupt has been received.
-                        if callbacks.input_changed.capacity() > 0 {
-                            let se = callbacks.input_changed.blocking_send(identifier.clone());
-                            if se.is_err() {
-                                warn!("Error sending Callback! {:?}", se.err());
-
-                                // Something's gone horribly wrong!
-                                terminator.store(true, Ordering::Relaxed);
-                                break;
+                    if event_response[0] == 1 && event_response[1] == 1 && event_response[2] == 0 {
+                        let id_opt = identifier.lock().unwrap().clone();
+                        if let Some(id) = id_opt {
+                            // A button or fader interrupt has been received.
+                            match callbacks.input_changed.try_send(id) {
+                                Ok(()) | Err(tokio::sync::mpsc::error::TrySendError::Full(_)) => {}
+                                Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) => {
+                                    warn!("Error sending Callback: channel closed");
+                                    terminator.store(true, Ordering::Relaxed);
+                                    break;
+                                }
                             }
                         }
                     }
@@ -530,30 +581,33 @@ impl TUSBAudio<'_> {
                     TUSB_INTERFACE.open_device_by_identifier(device_identifier.clone());
 
                 // This one is broken too!
-                if new_handle.is_err() {
-                    warn!("Unable to recover invalid handle, stopping handler");
-                    // Flag ourself for stop..
-                    terminator.store(true, Ordering::Relaxed);
-
-                    // Break any read locks which might be currently occurring, and tell then we're dead.
-                    let _ = callbacks.data_read.blocking_send(false);
-
-                    // Also trigger an 'input_changed' event, so the main handler can discover that
-                    // we're dead if it wasn't previously active..
-                    if let Some(identifier) = &*identifier.lock().unwrap() {
-                        // Trigger a callback to the main event handler, so it can check..
-                        let _ = callbacks.input_changed.blocking_send(identifier.clone());
-                    }
-                    break;
-                } else {
+                if let Ok(recovered_handle) = new_handle {
                     debug!("Handle Re-established, attempting to register for notifications..");
-                    handle = new_handle?;
+                    let _ = TUSB_INTERFACE.close_device(handle);
+                    handle = recovered_handle;
 
                     let result =
                         unsafe { (self.register_device_notification)(handle, u32::MAX, event, 0) };
                     if result != 0 {
+                        let _ = TUSB_INTERFACE.close_device(handle);
                         bail!("Unable to register notifications");
                     }
+                } else {
+                    warn!("Unable to recover invalid handle, stopping handler");
+                    // Flag ourself for stop..
+                    terminator.store(true, Ordering::Relaxed);
+
+                    // Break any read locks which might be currently occurring, and tell them we're dead.
+                    let _ = callbacks.data_read.try_send(false);
+
+                    // Also trigger an 'input_changed' event, so the main handler can discover that
+                    // we're dead if it wasn't previously active..
+                    let id_opt = identifier.lock().unwrap().clone();
+                    if let Some(id) = id_opt {
+                        // Trigger a callback to the main event handler, so it can check..
+                        let _ = callbacks.input_changed.try_send(id);
+                    }
+                    break;
                 }
             }
         }
@@ -574,6 +628,7 @@ impl TUSBAudio<'_> {
         debug!("Spawning PnP Thread..");
         thread::spawn(|| -> Result<()> {
             let event = unsafe { CreateEventA(None, false, false, None)? };
+            let _event_guard = EventHandle(event);
 
             let result =
                 unsafe { (TUSB_INTERFACE.register_pnp_notification)(event, event, 0, 0, 0) };
@@ -608,12 +663,13 @@ impl TUSBAudio<'_> {
 
         thread::spawn(move || -> Result<()> {
             let mut ready_sender = Some(ready_tx);
+            let mut last_interfaces: Vec<Vec<u8>> = Vec::new();
 
             loop {
-                let length = 0_u64;
+                let mut length: u32 = 0;
                 let result = unsafe {
                     CM_Get_Device_Interface_List_SizeA(
-                        &length as *const _ as *mut _,
+                        &mut length,
                         &GOXLR_GUID as *const _,
                         None,
                         CM_GET_DEVICE_INTERFACE_LIST_PRESENT,
@@ -644,10 +700,19 @@ impl TUSBAudio<'_> {
                     continue;
                 }
 
-                let count = output.split(|&v| v == 0).filter(|a| !a.is_empty()).count();
-                if count != TUSB_INTERFACE.get_devices().len() {
+                let mut current_interfaces: Vec<Vec<u8>> = output
+                    .split(|&v| v == 0)
+                    .filter(|a| !a.is_empty())
+                    .map(|a| a.to_vec())
+                    .collect();
+                current_interfaces.sort();
+
+                if current_interfaces != last_interfaces
+                    || current_interfaces.len() != TUSB_INTERFACE.get_devices().len()
+                {
                     debug!("Device Change Detected.");
                     let _ = TUSB_INTERFACE.detect_devices();
+                    last_interfaces = current_interfaces;
                 }
 
                 if let Some(sender) = ready_sender.take() {
@@ -658,8 +723,17 @@ impl TUSBAudio<'_> {
         });
 
         // Block until the 'ready' message has been sent..
-        while ready_rx.try_recv().is_err() {
-            sleep(Duration::from_millis(5));
+        loop {
+            match ready_rx.try_recv() {
+                Ok(_) => break,
+                Err(tokio::sync::oneshot::error::TryRecvError::Empty) => {
+                    sleep(Duration::from_millis(5));
+                }
+                Err(tokio::sync::oneshot::error::TryRecvError::Closed) => {
+                    warn!("Win32 PnP Handler exited before signaling ready");
+                    break;
+                }
+            }
         }
         debug!("Win32 PnP Handler Started");
 
@@ -761,6 +835,13 @@ impl TUSBAudio<'_> {
 
 pub struct DeviceHandle {
     handle: u32,
+    closed: AtomicBool,
+}
+
+impl Drop for DeviceHandle {
+    fn drop(&mut self) {
+        let _ = self.close_handle();
+    }
 }
 
 impl DeviceHandle {
@@ -768,12 +849,18 @@ impl DeviceHandle {
         // This is simple enough, iterate the devices until we find the one we want..
         if let Some(identifier) = device.identifier {
             let handle = TUSB_INTERFACE.open_device_by_identifier(identifier)?;
-            return Ok(Self { handle });
+            return Ok(Self {
+                handle,
+                closed: AtomicBool::new(false),
+            });
         }
         bail!("Unable to Locate Device")
     }
 
     pub fn close_handle(&self) -> Result<()> {
+        if self.closed.swap(true, Ordering::AcqRel) {
+            return Ok(());
+        }
         TUSB_INTERFACE.close_device(self.handle)
     }
 
@@ -887,12 +974,12 @@ pub fn get_version() -> Option<VersionNumber> {
 }
 
 pub struct EventChannelReceiver {
-    pub(crate) data_read: Receiver<bool>,
+    pub(crate) data_read: SyncReceiver<bool>,
 }
 
 pub struct EventChannelSender {
     pub(crate) ready_notifier: tokio::sync::oneshot::Sender<bool>,
-    pub(crate) data_read: Sender<bool>,
+    pub(crate) data_read: SyncSender<bool>,
     pub(crate) input_changed: Sender<String>,
 }
 

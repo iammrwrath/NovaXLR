@@ -46,6 +46,50 @@ impl Default for VoiceLabParams {
     }
 }
 
+#[inline]
+fn sanitize_f32(val: f32, default: f32, min: f32, max: f32) -> f32 {
+    if val.is_finite() {
+        val.clamp(min, max)
+    } else {
+        default
+    }
+}
+
+impl VoiceLabParams {
+    /// Returns a copy with all floating-point parameters guaranteed finite and within safe bounds.
+    pub fn sanitized(&self) -> Self {
+        let mut p = self.clone();
+        p.dry_wet = sanitize_f32(p.dry_wet, 1.0, 0.0, 1.0);
+        p.pitch.semitones = sanitize_f32(p.pitch.semitones, 0.0, -12.0, 12.0);
+        p.pitch.mix = sanitize_f32(p.pitch.mix, 1.0, 0.0, 1.0);
+        p.ring_mod.freq_hz = sanitize_f32(p.ring_mod.freq_hz, 80.0, 20.0, 1000.0);
+        p.ring_mod.mix = sanitize_f32(p.ring_mod.mix, 0.5, 0.0, 1.0);
+        p.vocoder.carrier_hz = sanitize_f32(p.vocoder.carrier_hz, 110.0, 20.0, 2000.0);
+        p.vocoder.mix = sanitize_f32(p.vocoder.mix, 0.8, 0.0, 1.0);
+        p.distortion.drive = sanitize_f32(p.distortion.drive, 1.0, 0.0, 50.0);
+        p.distortion.tone_hz = sanitize_f32(p.distortion.tone_hz, 4000.0, 200.0, 20000.0);
+        p.distortion.mix = sanitize_f32(p.distortion.mix, 0.5, 0.0, 1.0);
+        p.bitcrusher.bits = sanitize_f32(p.bitcrusher.bits, 8.0, 1.0, 24.0);
+        p.bitcrusher.downsample = p.bitcrusher.downsample.clamp(1, 64);
+        p.bitcrusher.mix = sanitize_f32(p.bitcrusher.mix, 0.5, 0.0, 1.0);
+        p.device_filter.low_cut_hz = sanitize_f32(p.device_filter.low_cut_hz, 300.0, 20.0, 20000.0);
+        p.device_filter.high_cut_hz =
+            sanitize_f32(p.device_filter.high_cut_hz, 3400.0, 20.0, 20000.0);
+        p.device_filter.q = sanitize_f32(p.device_filter.q, 0.707, 0.1, 10.0);
+        p.modulation.rate_hz = sanitize_f32(p.modulation.rate_hz, 1.5, 0.05, 20.0);
+        p.modulation.depth_ms = sanitize_f32(p.modulation.depth_ms, 3.0, 0.0, 30.0);
+        p.modulation.feedback = sanitize_f32(p.modulation.feedback, 0.2, -0.95, 0.95);
+        p.modulation.mix = sanitize_f32(p.modulation.mix, 0.5, 0.0, 1.0);
+        p.echo.delay_ms = sanitize_f32(p.echo.delay_ms, 180.0, 1.0, 1000.0);
+        p.echo.feedback = sanitize_f32(p.echo.feedback, 0.3, 0.0, 0.92);
+        p.echo.mix = sanitize_f32(p.echo.mix, 0.3, 0.0, 1.0);
+        p.reverb.room_size = sanitize_f32(p.reverb.room_size, 0.5, 0.0, 1.0);
+        p.reverb.damping = sanitize_f32(p.reverb.damping, 0.5, 0.0, 1.0);
+        p.reverb.mix = sanitize_f32(p.reverb.mix, 0.3, 0.0, 1.0);
+        p
+    }
+}
+
 const RNNOISE_FRAME_SIZE: usize = DenoiseState::FRAME_SIZE;
 const RNNOISE_SCALE: f32 = 32768.0;
 
@@ -102,6 +146,7 @@ impl VoiceDenoiser {
 /// synthesis, grit, filters, and space, followed by a speech-gated RMS loudness matcher.
 pub struct VoiceLabProcessor {
     params: VoiceLabParams,
+    denoise_enabled: bool,
     denoiser: VoiceDenoiser,
     pitch: PitchShifter,
     ring_mod: RingModulator,
@@ -122,9 +167,21 @@ pub struct VoiceLabProcessor {
 
 impl VoiceLabProcessor {
     pub fn new(sample_rate: f32) -> Self {
-        let sr = sample_rate.max(8000.0);
+        let sr = if sample_rate.is_finite() {
+            sample_rate.clamp(8000.0, 384_000.0)
+        } else {
+            48_000.0
+        };
+        let denoise_enabled = (sr - 48_000.0).abs() <= 1.0;
+        if !denoise_enabled {
+            log::warn!(
+                "VoiceLab: sample rate is {} Hz (RNNoise requires 48000 Hz); bypassing AI denoiser",
+                sr
+            );
+        }
         Self {
             params: VoiceLabParams::default(),
+            denoise_enabled,
             denoiser: VoiceDenoiser::new(),
             pitch: PitchShifter::new(sr),
             ring_mod: RingModulator::new(sr),
@@ -150,14 +207,15 @@ impl VoiceLabProcessor {
     }
 
     pub fn set_params(&mut self, params: VoiceLabParams) {
-        if self.params != params {
-            self.params = params;
-            self.reset();
+        let sanitized = params.sanitized();
+        if self.params != sanitized {
+            self.params = sanitized;
+            self.reset_fx();
         }
     }
 
-    pub fn reset(&mut self) {
-        self.denoiser.reset();
+    /// Resets only the FX chain and loudness tracker without heap-allocating or unpriming RNNoise.
+    pub fn reset_fx(&mut self) {
         self.pitch.reset();
         self.ring_mod.reset();
         self.vocoder.reset();
@@ -170,6 +228,11 @@ impl VoiceLabProcessor {
         self.dry_rms_sq = 0.0;
         self.wet_rms_sq = 0.0;
         self.norm_gain = 1.0;
+    }
+
+    pub fn reset(&mut self) {
+        self.denoiser.reset();
+        self.reset_fx();
     }
 
     /// Loads one of the built-in presets by ID. Returns `true` if found.
@@ -197,7 +260,11 @@ impl VoiceLabProcessor {
 
         // Run RNNoise AI noise suppression on the clean microphone signal BEFORE VoiceLab FX
         // so background fan/keyboard noise is removed without muting synthetic/deep voice FX.
-        let clean_voice = self.denoiser.process_sample(dry);
+        let clean_voice = if self.denoise_enabled {
+            self.denoiser.process_sample(dry)
+        } else {
+            dry
+        };
 
         let mut x = clean_voice;
         x = self.pitch.process(x, &self.params.pitch);
@@ -219,20 +286,27 @@ impl VoiceLabProcessor {
         self.dry_rms_sq =
             self.env_coeff * self.dry_rms_sq + one_minus_env * (clean_voice * clean_voice);
         self.wet_rms_sq = self.env_coeff * self.wet_rms_sq + one_minus_env * (raw_wet * raw_wet);
+        if self.dry_rms_sq < 1e-20 || !self.dry_rms_sq.is_finite() {
+            self.dry_rms_sq = 0.0;
+        }
+        if self.wet_rms_sq < 1e-20 || !self.wet_rms_sq.is_finite() {
+            self.wet_rms_sq = 0.0;
+        }
 
         let dry_rms = self.dry_rms_sq.sqrt();
         let wet_rms = self.wet_rms_sq.sqrt();
         // Only adapt gain during active speech (> -50 dBFS) so silence/room noise is never boosted
         // and echo/reverb tails decay naturally at the established voice level.
-        if dry_rms > 0.003 && wet_rms > 0.0005 {
+        if dry_rms > 0.003 && wet_rms > 0.0015 {
             let target_gain = (dry_rms / wet_rms).clamp(0.18, 4.5);
             self.norm_gain =
                 self.gain_coeff * self.norm_gain + (1.0 - self.gain_coeff) * target_gain;
         }
 
         let wet = self.limiter.process(raw_wet * self.norm_gain);
-        let dry_wet = self.params.dry_wet.clamp(0.0, 1.0);
-        clean_voice + (wet - clean_voice) * dry_wet
+        let dry_wet = sanitize_f32(self.params.dry_wet, 1.0, 0.0, 1.0);
+        let out = clean_voice + (wet - clean_voice) * dry_wet;
+        if out.is_finite() { out } else { 0.0 }
     }
 
     /// Processes an in-place buffer of mono samples.

@@ -166,11 +166,13 @@ pub async fn spawn_event_handler(
                             match activate {
                                 Some(exec) => {
                                     let exec = exec.replace("%URL%", &url);
-                                    if let Ok(params) = shell_words::split(&exec) {
+                                    if let Ok(params) = shell_words::split(&exec)
+                                        && let Some((program, args)) = params.split_first()
+                                    {
                                         debug!("Attempting to Execute: {:?}", params);
-                                        let result = Command::new(&params[0])
+                                        let result = Command::new(program)
                                             .current_dir(tmp_dir)
-                                            .args(&params[1..])
+                                            .args(args)
                                             .stdout(Stdio::null())
                                             .stderr(Stdio::null())
                                             .spawn();

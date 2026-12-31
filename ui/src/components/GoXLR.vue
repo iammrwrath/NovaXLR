@@ -277,12 +277,13 @@ export default {
           HighlightArea.COUGH,
           HighlightArea.CHANNEL_A
         ];
-      } else if (id === "effects") {
+      } else if (id === "effects" && this.$refs.effects) {
         // This one comes initially from the store...
-        this.visualiserHighlightAreas = [
-          HighlightArea[`EFFECTS_PRESET${this.$refs.effects.getActivePreset().slice(-1)}`]
-        ];
-      } else if (id === "sampler") {
+        const preset = this.$refs.effects.getActivePreset?.();
+        this.visualiserHighlightAreas = preset
+          ? [HighlightArea[`EFFECTS_PRESET${preset.slice(-1)}`]]
+          : [];
+      } else if (id === "sampler" && this.$refs.sampler) {
         this.visualiserHighlightAreas = [
           HighlightArea[`SAMPLER_BANK_${this.$refs.sampler.activeBank}`]
         ];

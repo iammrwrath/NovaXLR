@@ -53,6 +53,9 @@ pub fn perform_platform_preflight() -> Result<()> {
 fn log_windows_driver_health() {
     // Subgroup 2a737441-1930-4402-8d77-b2bebba308a3 = USB settings
     // Setting  48e6b7a6-50f5-4782-a5d4-53bb8f07e226 = USB selective suspend setting
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
     let output = std::process::Command::new("powercfg")
         .args([
             "/query",
@@ -60,9 +63,12 @@ fn log_windows_driver_health() {
             "2a737441-1930-4402-8d77-b2bebba308a3",
             "48e6b7a6-50f5-4782-a5d4-53bb8f07e226",
         ])
+        .creation_flags(CREATE_NO_WINDOW)
         .output();
 
-    if let Ok(out) = output {
+    if let Ok(out) = output
+        && out.status.success()
+    {
         let text = String::from_utf8_lossy(&out.stdout);
         let ac_enabled = text
             .lines()

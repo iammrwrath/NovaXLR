@@ -78,6 +78,11 @@ export class Websocket {
             }
             self.#connection_promise = [];
 
+            for (const id of Object.keys(self.#message_queue)) {
+                self.#message_queue[id]?.[1]?.("WebSocket closed");
+            }
+            self.#message_queue = [];
+
             if (self.#disconnect_callback !== undefined) {
                 self.#disconnect_callback();
                 self.#disconnect_callback = undefined;
@@ -91,6 +96,11 @@ export class Websocket {
                 self.#connection_promise[1]();
             }
             self.#connection_promise = [];
+
+            for (const id of Object.keys(self.#message_queue)) {
+                self.#message_queue[id]?.[1]?.("WebSocket error");
+            }
+            self.#message_queue = [];
 
             if (self.#disconnect_callback !== undefined) {
                 self.#disconnect_callback();

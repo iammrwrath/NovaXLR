@@ -1174,7 +1174,16 @@ fn print_mixer_info(mixer: &MixerStatus) {
         for input in InputDevice::iter() {
             let col_name = input.to_string();
             let len = col_name.len() + 1;
-            print!("{}X{} ", " ".repeat(len / 2), " ".repeat(len - (len / 2)));
+            let routed = if mixer.router[input][output] {
+                "X"
+            } else {
+                " "
+            };
+            print!(
+                "{}{routed}{} ",
+                " ".repeat(len / 2),
+                " ".repeat(len - (len / 2))
+            );
         }
         println!();
     }

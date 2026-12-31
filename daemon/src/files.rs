@@ -293,7 +293,9 @@ pub async fn spawn_file_notification_service(
                                 EventKind::Modify(ModifyKind::Name(RenameMode::To)) |
                                 EventKind::Modify(ModifyKind::Name(RenameMode::Both)) => {
 
-                                    let path = &event.paths[0];
+                                    let Some(path) = event.paths.first() else {
+                                        continue;
+                                    };
                                     if path.starts_with(&paths.profiles) {
                                         let _ = sender.send(PathTypes::Profiles).await;
                                         continue;

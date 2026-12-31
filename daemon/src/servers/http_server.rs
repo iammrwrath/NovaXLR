@@ -93,8 +93,18 @@ pub async fn spawn_http_server(
     let server = HttpServer::new(move || {
         let cors = Cors::default()
             .allowed_origin_fn(|origin, _req_head| {
-                origin.as_bytes().starts_with(b"http://127.0.0.1")
-                    || origin.as_bytes().starts_with(b"http://localhost")
+                let Ok(origin_str) = origin.to_str() else {
+                    return false;
+                };
+                let Some(rest) = origin_str.strip_prefix("http://") else {
+                    return false;
+                };
+                let host = rest.split(':').next().unwrap_or("");
+                let port_ok = match rest.split_once(':') {
+                    None => true,
+                    Some((_, port)) => !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()),
+                };
+                port_ok && (host == "127.0.0.1" || host == "localhost")
             })
             .allow_any_method()
             .allow_any_header()
@@ -428,7 +438,14 @@ async fn get_scribble(
 
         let mut icon_path = None;
         if let Some(file) = &scribble.file_name {
-            icon_path = Some(scribble_path.join(file));
+            let rel = PathBuf::from(file);
+            if !rel.as_os_str().is_empty()
+                && rel
+                    .components()
+                    .all(|part| matches!(part, Component::Normal(_)))
+            {
+                icon_path = Some(scribble_path.join(rel));
+            }
         }
 
         let png = get_scribble_png(
@@ -470,7 +487,11 @@ async fn get_sample(sample: web::Path<String>, app_data: Data<RwLock<AppData>>) 
     let sample = sample.into_inner();
     let path = PathBuf::from(sample);
 
-    if path.components().any(|part| part == Component::ParentDir) {
+    if path.as_os_str().is_empty()
+        || !path
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)))
+    {
         // The path provided attempts to leave the samples dir, reject it.
         return HttpResponse::Forbidden().finish();
     }
@@ -480,9 +501,17 @@ async fn get_sample(sample: web::Path<String>, app_data: Data<RwLock<AppData>>) 
     if let Some(path) = file {
         debug!("Found at {:?}", path);
         let mime_type = MimeGuess::from_path(path.clone()).first_or_octet_stream();
-        let mut builder = HttpResponse::Ok();
-        builder.insert_header(ContentType(mime_type));
-        return builder.body(fs::read(path).unwrap());
+        match fs::read(&path) {
+            Ok(bytes) => {
+                let mut builder = HttpResponse::Ok();
+                builder.insert_header(ContentType(mime_type));
+                return builder.body(bytes);
+            }
+            Err(e) => {
+                warn!("Failed to read sample {:?}: {}", path, e);
+                return HttpResponse::InternalServerError().finish();
+            }
+        }
     }
 
     HttpResponse::NotFound().finish()
@@ -495,6 +524,13 @@ async fn upload_firmware(
     app_data: Data<RwLock<AppData>>,
 ) -> HttpResponse {
     let serial = path.into_inner();
+    if serial.is_empty()
+        || !serial
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return HttpResponse::BadRequest().body("Invalid device serial");
+    }
     let file_path = env::temp_dir().join(format!("{serial}.bin"));
 
     let mut field = match payload.next().await {
@@ -543,7 +579,8 @@ async fn upload_firmware(
         .await;
     let result = rx.await;
     match result {
-        Ok(_) => HttpResponse::Ok().body(serde_json::to_string(&DaemonResponse::Ok).unwrap()),
+        Ok(Ok(())) => HttpResponse::Ok().body(serde_json::to_string(&DaemonResponse::Ok).unwrap()),
+        Ok(Err(e)) => HttpResponse::InternalServerError().body(format!("Error Occurred: {e}")),
         Err(e) => HttpResponse::InternalServerError().body(format!("Error Occurred: {e}")),
     }
 }
@@ -596,10 +633,18 @@ async fn install_app_update(
         Ok(url) => url,
         Err(e) => return HttpResponse::BadRequest().body(e.to_string()),
     };
-    let allowed = download_url.starts_with("https://github.com/iammrwrath/NovaXLR/")
-        || download_url.starts_with("https://objects.githubusercontent.com/");
+    let allowed = download_url
+        .starts_with("https://github.com/iammrwrath/NovaXLR/releases/download/")
+        && !download_url.contains("..")
+        && !download_url.contains('\\');
     if !allowed {
         return HttpResponse::BadRequest().body("Invalid update download URL");
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    {
+        return HttpResponse::BadRequest()
+            .body("Direct installer execution is only supported on Windows and Linux");
     }
 
     let progress_lock = app_data.read().await.app_update.clone();
@@ -621,6 +666,9 @@ async fn install_app_update(
             let mut state = progress_lock.write().await;
             state.status = "error".to_string();
             state.error = Some(e.to_string());
+        } else {
+            let mut state = progress_lock.write().await;
+            state.status = "idle".to_string();
         }
     });
 
@@ -645,15 +693,24 @@ async fn perform_app_update(
         state.total_bytes = total_bytes;
     }
 
-    let filename = if download_url.ends_with(".deb") {
-        "NovaXLR-Update.deb"
-    } else if download_url.ends_with(".rpm") {
-        "NovaXLR-Update.rpm"
+    let url_path = download_url.split('?').next().unwrap_or(&download_url);
+    let ext = if url_path.ends_with(".deb") {
+        "deb"
+    } else if url_path.ends_with(".rpm") {
+        "rpm"
     } else {
-        "NovaXLR-Update.exe"
+        "exe"
     };
-    let installer_path = env::temp_dir().join(filename);
-    let mut file = File::create(&installer_path)?;
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let filename = format!("NovaXLR-Update-{}-{}.{}", std::process::id(), nonce, ext);
+    let installer_path = env::temp_dir().join(&filename);
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&installer_path)?;
     let mut downloaded: u64 = 0;
     let mut stream = response.bytes_stream();
 

@@ -93,14 +93,14 @@ export function versionNewerOrEqualTo(version, comparison) {
         return false;
     }
 
-    if (version[3] !== null) {
-        if (comparison[3] !== null) {
-            if (version[3] >= comparison[3]) {
-                return true;
-            }
+    if (version[3] !== null && version[3] !== undefined) {
+        if (comparison[3] !== null && comparison[3] !== undefined) {
+            return version[3] >= comparison[3];
         } else {
             return true;
         }
+    } else if (comparison[3] !== null && comparison[3] !== undefined) {
+        return false;
     }
 
     // If we get here, everything has matched.

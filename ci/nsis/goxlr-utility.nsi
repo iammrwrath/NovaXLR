@@ -493,11 +493,15 @@ Section Uninstall
   Call un.StopUtility
   Call un.GetRegKeys
 
-  ; Nuke the directory, and everything in it.
-  RMDir /r $InstallDir
+  ; Nuke the directory, and everything in it (only if non-empty).
+  ${If} $InstallDir != ""
+    RMDir /r "$InstallDir"
+  ${EndIf}
 
   SetShellVarContext all
-  RMDir /r "$SMPROGRAMS\$StartMenuPath"
+  ${If} $StartMenuPath != ""
+    RMDir /r "$SMPROGRAMS\$StartMenuPath"
+  ${EndIf}
 
   SetShellVarContext current
   Delete "$SMPROGRAMS\Startup\${PRODUCT_NAME}.lnk"

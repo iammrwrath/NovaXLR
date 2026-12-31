@@ -275,8 +275,10 @@ fn check_app_runtime(status: &Value) -> Result<Option<Value>, String> {
                             #[cfg(unix)]
                             {
                                 let command = shell_words::split(path);
-                                if let Ok(params) = command {
-                                    found.replace(params[0].clone());
+                                if let Ok(params) = command
+                                    && let Some(first) = params.first()
+                                {
+                                    found.replace(first.clone());
                                 }
                             }
                         }

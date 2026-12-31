@@ -300,7 +300,7 @@ async fn run_utility() -> Result<()> {
     // Configure Showing the Tray Icon
     let show_tray = Arc::new(AtomicBool::new(settings.get_show_tray_icon().await));
     if let Some(override_tray) = args.disable_tray {
-        show_tray.store(override_tray, Ordering::Relaxed);
+        show_tray.store(!override_tray, Ordering::Relaxed);
     }
 
     // Configure, and Start the File Manager Service..
