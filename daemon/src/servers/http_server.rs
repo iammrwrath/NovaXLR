@@ -643,38 +643,43 @@ async fn install_app_update(
 
     #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
-        return HttpResponse::BadRequest()
-            .body("Direct installer execution is only supported on Windows and Linux");
+        let _ = app_data;
+        HttpResponse::BadRequest()
+            .body("Direct installer execution is only supported on Windows and Linux")
     }
 
-    let progress_lock = app_data.read().await.app_update.clone();
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
     {
-        let mut state = progress_lock.write().await;
-        if state.status == "downloading" || state.status == "installing" {
-            return HttpResponse::Conflict().body("Update already in progress");
+        let progress_lock = app_data.read().await.app_update.clone();
+        {
+            let mut state = progress_lock.write().await;
+            if state.status == "downloading" || state.status == "installing" {
+                return HttpResponse::Conflict().body("Update already in progress");
+            }
+            state.status = "downloading".to_string();
+            state.progress = 0;
+            state.downloaded_bytes = 0;
+            state.total_bytes = 0;
+            state.error = None;
         }
-        state.status = "downloading".to_string();
-        state.progress = 0;
-        state.downloaded_bytes = 0;
-        state.total_bytes = 0;
-        state.error = None;
+
+        tokio::spawn(async move {
+            if let Err(e) = perform_app_update(download_url, progress_lock.clone()).await {
+                error!("App update failed: {}", e);
+                let mut state = progress_lock.write().await;
+                state.status = "error".to_string();
+                state.error = Some(e.to_string());
+            } else {
+                let mut state = progress_lock.write().await;
+                state.status = "idle".to_string();
+            }
+        });
+
+        HttpResponse::Ok().json(serde_json::json!({ "started": true }))
     }
-
-    tokio::spawn(async move {
-        if let Err(e) = perform_app_update(download_url, progress_lock.clone()).await {
-            error!("App update failed: {}", e);
-            let mut state = progress_lock.write().await;
-            state.status = "error".to_string();
-            state.error = Some(e.to_string());
-        } else {
-            let mut state = progress_lock.write().await;
-            state.status = "idle".to_string();
-        }
-    });
-
-    HttpResponse::Ok().json(serde_json::json!({ "started": true }))
 }
 
+#[cfg(any(target_os = "windows", target_os = "linux"))]
 async fn perform_app_update(
     download_url: String,
     progress_lock: Arc<RwLock<AppUpdateProgress>>,
