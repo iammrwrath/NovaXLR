@@ -974,7 +974,7 @@ pub fn get_version() -> Option<VersionNumber> {
 }
 
 pub struct EventChannelReceiver {
-    pub(crate) data_read: SyncReceiver<bool>,
+    pub(crate) data_read: std::sync::Mutex<SyncReceiver<bool>>,
 }
 
 pub struct EventChannelSender {

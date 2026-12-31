@@ -202,7 +202,7 @@ impl AudioOutput for CpalPlayback {
                     if self.stream_closed.load(Ordering::Relaxed) {
                         bail!("Stream has been closed");
                     }
-                    if let Some(written) = self
+                    if let Ok(Some(written)) = self
                         .buffer_producer
                         .write_blocking_timeout(&out_slice[position..], Duration::from_millis(50))
                     {
@@ -219,7 +219,7 @@ impl AudioOutput for CpalPlayback {
             if self.stream_closed.load(Ordering::Relaxed) {
                 bail!("Stream has been closed");
             }
-            if let Some(written) = self
+            if let Ok(Some(written)) = self
                 .buffer_producer
                 .write_blocking_timeout(&samples[position..], Duration::from_millis(50))
             {

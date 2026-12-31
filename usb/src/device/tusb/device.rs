@@ -68,11 +68,11 @@ impl TUSBAudioGoXLR {
     }
 
     fn await_data(&mut self) -> bool {
-        match self
-            .event_receivers
-            .data_read
-            .recv_timeout(Duration::from_secs(1))
-        {
+        let Ok(rx) = self.event_receivers.data_read.lock() else {
+            warn!("Data read channel mutex poisoned");
+            return false;
+        };
+        match rx.recv_timeout(Duration::from_secs(1)) {
             Ok(result) => result,
             Err(std_mpsc::RecvTimeoutError::Timeout) => {
                 warn!("Timeout Awaiting Response..");
@@ -131,7 +131,7 @@ impl AttachGoXLR for TUSBAudioGoXLR {
 
         // In this case, we spawn a thread to manage windows events..
         let event_receivers = EventChannelReceiver {
-            data_read: data_receiver,
+            data_read: Mutex::new(data_receiver),
         };
 
         let mut goxlr = Box::new(Self {
