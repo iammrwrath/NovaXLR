@@ -1,9 +1,8 @@
 use futures::{SinkExt, TryStreamExt};
 use interprocess::local_socket::tokio::prelude::LocalSocketStream;
-use interprocess::local_socket::tokio::{RecvHalf, SendHalf};
-use interprocess::local_socket::traits::tokio::Stream;
 use serde::{Deserialize, Serialize};
 use std::io::Error;
+use tokio::io::{split, ReadHalf, WriteHalf};
 use tokio_serde::formats::SymmetricalJson;
 use tokio_serde::SymmetricallyFramed;
 use tokio_util::codec::{FramedRead, FramedWrite, LengthDelimitedCodec};
@@ -13,10 +12,16 @@ use tokio_util::codec::{FramedRead, FramedWrite, LengthDelimitedCodec};
 /// be useful to fix this so that the ipc inherits are optional. Until then, we'll simply copypasta.
 #[derive(Debug)]
 pub struct Socket<In, Out> {
-    reader:
-        SymmetricallyFramed<FramedRead<RecvHalf, LengthDelimitedCodec>, In, SymmetricalJson<In>>,
-    writer:
-        SymmetricallyFramed<FramedWrite<SendHalf, LengthDelimitedCodec>, Out, SymmetricalJson<Out>>,
+    reader: SymmetricallyFramed<
+        FramedRead<ReadHalf<LocalSocketStream>, LengthDelimitedCodec>,
+        In,
+        SymmetricalJson<In>,
+    >,
+    writer: SymmetricallyFramed<
+        FramedWrite<WriteHalf<LocalSocketStream>, LengthDelimitedCodec>,
+        Out,
+        SymmetricalJson<Out>,
+    >,
 }
 
 impl<In, Out> Socket<In, Out>
@@ -26,7 +31,7 @@ where
 {
     // This is basically identical to the existing one, except we take an interprocess LocalSocketStream instead..
     pub fn new(stream: LocalSocketStream) -> Self {
-        let (stream_read, stream_write) = stream.split();
+        let (stream_read, stream_write) = split(stream);
         let length_delimited_read = FramedRead::new(stream_read, LengthDelimitedCodec::new());
         let reader = SymmetricallyFramed::new(length_delimited_read, SymmetricalJson::default());
 
