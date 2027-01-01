@@ -353,7 +353,7 @@
       });
 
       const desiredFolder = settings.sampleFolder || "ALL";
-      folderSelect.innerHTML = "";
+      folderSelect.replaceChildren();
       folders.forEach(f => {
         const opt = document.createElement("option");
         opt.value = f;
@@ -367,7 +367,7 @@
     function populateSampleOptions() {
       const folder = document.getElementById("sbFolder").value;
       const sampleSelect = document.getElementById("sbSample");
-      sampleSelect.innerHTML = "";
+      sampleSelect.replaceChildren();
 
       const filtered = cachedSamples.filter(s => {
         const f = getFolderFromPath(s);

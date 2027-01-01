@@ -827,20 +827,20 @@ export default {
 
     mixerFaderNames(newNames) {
       if (document.querySelector("#goxlr-visualiser #Channel1 text tspan") != null && isDeviceMini()) {
-        document.querySelector("#goxlr-visualiser #Channel1 text tspan").innerHTML = store.getActiveDevice().fader_status["A"].channel;
-        document.querySelector("#goxlr-visualiser #Channel2 text tspan").innerHTML = store.getActiveDevice().fader_status["B"].channel;
-        document.querySelector("#goxlr-visualiser #Channel3 text tspan").innerHTML = store.getActiveDevice().fader_status["C"].channel;
-        document.querySelector("#goxlr-visualiser #Channel4 text tspan").innerHTML = store.getActiveDevice().fader_status["D"].channel;
+        document.querySelector("#goxlr-visualiser #Channel1 text tspan").textContent = store.getActiveDevice().fader_status["A"].channel;
+        document.querySelector("#goxlr-visualiser #Channel2 text tspan").textContent = store.getActiveDevice().fader_status["B"].channel;
+        document.querySelector("#goxlr-visualiser #Channel3 text tspan").textContent = store.getActiveDevice().fader_status["C"].channel;
+        document.querySelector("#goxlr-visualiser #Channel4 text tspan").textContent = store.getActiveDevice().fader_status["D"].channel;
       }
     }
   },
   mounted() {
     if (isDeviceMini()) {
       // set the initial fader names
-      document.querySelector("#goxlr-visualiser #Channel1 text tspan").innerHTML = this.mixerFaderNames["A"];
-      document.querySelector("#goxlr-visualiser #Channel2 text tspan").innerHTML = this.mixerFaderNames["B"];
-      document.querySelector("#goxlr-visualiser #Channel3 text tspan").innerHTML = this.mixerFaderNames["C"];
-      document.querySelector("#goxlr-visualiser #Channel4 text tspan").innerHTML = this.mixerFaderNames["D"];
+      document.querySelector("#goxlr-visualiser #Channel1 text tspan").textContent = this.mixerFaderNames["A"];
+      document.querySelector("#goxlr-visualiser #Channel2 text tspan").textContent = this.mixerFaderNames["B"];
+      document.querySelector("#goxlr-visualiser #Channel3 text tspan").textContent = this.mixerFaderNames["C"];
+      document.querySelector("#goxlr-visualiser #Channel4 text tspan").textContent = this.mixerFaderNames["D"];
     } else {
       // Set the initial display URLs. (only for Full GoXLR)
       if (isDeviceMini()) return;
