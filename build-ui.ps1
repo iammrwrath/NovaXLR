@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 $scriptRoot = $PSScriptRoot
 if (-not $scriptRoot) { $scriptRoot = (Get-Location).Path }
 
-$localDir = "C:\Users\icell\.goxlr-ui-build"
+$localDir = Join-Path $env:USERPROFILE ".goxlr-ui-build"
 $sourceDir = "$scriptRoot\ui"
 $targetWebDir = "$scriptRoot\daemon\web-content"
 

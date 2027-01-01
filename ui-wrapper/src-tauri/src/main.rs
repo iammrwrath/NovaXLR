@@ -184,9 +184,15 @@ async fn run_application() -> Result<(), String> {
 
             let ready_handle = app.handle().clone();
             app.listen_any(READY_EVENT_NAME, move |data| {
-                let address = data.payload();
-                let window = ready_handle.get_webview_window(WINDOW_NAME).unwrap();
-                let _ = window.eval(format!("window.location.replace({})", address).as_str());
+                if let Ok(address) = serde_json::from_str::<String>(data.payload()) {
+                    if let Ok(parsed) = tauri::Url::parse(&address) {
+                        if matches!(parsed.scheme(), "http" | "https") {
+                            if let Some(window) = ready_handle.get_webview_window(WINDOW_NAME) {
+                                let _ = window.navigate(parsed);
+                            }
+                        }
+                    }
+                }
             });
 
             let shutdown_handle = app.handle().clone();
