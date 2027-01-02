@@ -432,12 +432,8 @@ pub fn get_goxlr_devices() -> Result<Vec<CoreAudioDevice>> {
             if pid == PID_GOXLR_FULL as i32 || pid == PID_GOXLR_MINI as i32 {
                 // Get the UID of this device..
                 if let (Some(uid), Some(description)) = (
-                    properties
-                        .find(&uid)
-                        .and_then(|u| u.downcast::<CFString>()),
-                    properties
-                        .find(&dsc)
-                        .and_then(|d| d.downcast::<CFString>()),
+                    properties.find(&uid).and_then(|u| u.downcast::<CFString>()),
+                    properties.find(&dsc).and_then(|d| d.downcast::<CFString>()),
                 ) {
                     devices.push(CoreAudioDevice {
                         display_name: description.to_string(),

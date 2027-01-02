@@ -186,8 +186,7 @@ impl PitchShifter {
 
         // Scale RMS compensation smoothly from 1.0 at 0 st to 1.22 when shifting (click-free AutoTune)
         let rms_comp = 1.0 + 0.22 * semitones.abs().min(1.0);
-        let wet =
-            (self.read_cubic(delay_a) * win_a + self.read_cubic(delay_b) * win_b) * rms_comp;
+        let wet = (self.read_cubic(delay_a) * win_a + self.read_cubic(delay_b) * win_b) * rms_comp;
         self.write_idx = (self.write_idx + 1) % len;
 
         let mix = params.mix.clamp(0.0, 1.0);
@@ -425,8 +424,8 @@ impl Default for VocoderParams {
 
 const VOCODER_BANDS: usize = 16;
 const VOCODER_FREQS: [f32; VOCODER_BANDS] = [
-    120.0, 175.0, 240.0, 320.0, 420.0, 550.0, 720.0, 940.0, 1220.0, 1580.0, 2050.0, 2650.0,
-    3400.0, 4350.0, 5500.0, 6800.0,
+    120.0, 175.0, 240.0, 320.0, 420.0, 550.0, 720.0, 940.0, 1220.0, 1580.0, 2050.0, 2650.0, 3400.0,
+    4350.0, 5500.0, 6800.0,
 ];
 
 /// 16-band bandpass filterbank envelope follower modulating an internal sawtooth+sub carrier.
@@ -1307,10 +1306,7 @@ impl FormantShifter {
         for k in 0..bins {
             let lo = k.saturating_sub(smooth_radius);
             let hi = (k + smooth_radius).min(bins - 1);
-            let mut sum = 0.0_f32;
-            for j in lo..=hi {
-                sum += self.log_mag[j];
-            }
+            let sum: f32 = self.log_mag[lo..=hi].iter().sum();
             self.env[k] = sum / ((hi - lo + 1) as f32);
         }
 

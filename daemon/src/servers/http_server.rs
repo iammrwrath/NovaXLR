@@ -417,16 +417,17 @@ async fn get_scribble(
     let request = DaemonRequest::GetStatus;
 
     // Pull out the scribble configuration from the Daemon Status
-    let scribble = handle_packet(request, &mut usb_tx)
-        .await
-        .ok()
-        .and_then(|response| match response {
-            DaemonResponse::Status(status) => status
-                .mixers
-                .get(serial)
-                .and_then(|mixer| mixer.fader_status[fader].scribble.clone()),
-            _ => None,
-        });
+    let scribble =
+        handle_packet(request, &mut usb_tx)
+            .await
+            .ok()
+            .and_then(|response| match response {
+                DaemonResponse::Status(status) => status
+                    .mixers
+                    .get(serial)
+                    .and_then(|mixer| mixer.fader_status[fader].scribble.clone()),
+                _ => None,
+            });
 
     if scribble.is_none() {
         return HttpResponse::NotFound().finish();

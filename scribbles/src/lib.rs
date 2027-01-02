@@ -107,9 +107,15 @@ fn load_grayscale_image(path: PathBuf) -> Result<DynamicImage> {
     let img = if width > max_dimension || height > max_dimension {
         let ratio = width as f32 / height as f32;
         let (new_width, new_height) = if width > height {
-            (max_dimension, ((max_dimension as f32 / ratio) as u32).max(1))
+            (
+                max_dimension,
+                ((max_dimension as f32 / ratio) as u32).max(1),
+            )
         } else {
-            (((max_dimension as f32 * ratio) as u32).max(1), max_dimension)
+            (
+                ((max_dimension as f32 * ratio) as u32).max(1),
+                max_dimension,
+            )
         };
 
         img.resize(new_width, new_height, FilterType::CatmullRom)
