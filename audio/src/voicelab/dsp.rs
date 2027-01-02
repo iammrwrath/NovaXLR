@@ -1403,9 +1403,11 @@ pub struct ConvolutionReverb {
     fdl: Vec<Vec<Complex<f32>>>,
     fdl_pos: usize,
     in_buf: [f32; CONV_BLOCK_SIZE],
+    dry_delay: [f32; CONV_BLOCK_SIZE],
     out_buf: [f32; CONV_BLOCK_SIZE],
     overlap: [f32; CONV_BLOCK_SIZE],
     pos: usize,
+    ir_time: Vec<f32>,
     work: Vec<Complex<f32>>,
     acc: Vec<Complex<f32>>,
     scratch: Vec<Complex<f32>>,
@@ -1429,9 +1431,11 @@ impl ConvolutionReverb {
             fdl: vec![vec![Complex::new(0.0, 0.0); CONV_FFT_SIZE]; CONV_NUM_PARTS],
             fdl_pos: 0,
             in_buf: [0.0; CONV_BLOCK_SIZE],
+            dry_delay: [0.0; CONV_BLOCK_SIZE],
             out_buf: [0.0; CONV_BLOCK_SIZE],
             overlap: [0.0; CONV_BLOCK_SIZE],
-            pos: 0,
+            pos: usize::default(),
+            ir_time: vec![0.0; CONV_BLOCK_SIZE * CONV_NUM_PARTS],
             work: vec![Complex::new(0.0, 0.0); CONV_FFT_SIZE],
             acc: vec![Complex::new(0.0, 0.0); CONV_FFT_SIZE],
             scratch: vec![Complex::new(0.0, 0.0); scratch_len],
@@ -1448,6 +1452,7 @@ impl ConvolutionReverb {
         }
         self.fdl_pos = 0;
         self.in_buf.fill(0.0);
+        self.dry_delay.fill(0.0);
         self.out_buf.fill(0.0);
         self.overlap.fill(0.0);
         self.pos = 0;
@@ -1466,7 +1471,8 @@ impl ConvolutionReverb {
     fn load_ir(&mut self, ir: IrPreset) {
         self.active_ir = ir;
         let total_len = CONV_BLOCK_SIZE * CONV_NUM_PARTS;
-        let mut ir_time = vec![0.0_f32; total_len];
+        self.ir_time.fill(0.0);
+        let ir_time = &mut self.ir_time;
 
         // Deterministic xorshift32 noise for reproducible acoustic reflections
         let mut rng: u32 = match ir {
@@ -1553,7 +1559,7 @@ impl ConvolutionReverb {
         // Normalize IR energy so convolution output stays level-matched
         let energy: f32 = ir_time.iter().map(|&v| v * v).sum::<f32>().sqrt().max(1e-6);
         let scale = 1.0 / energy;
-        for s in &mut ir_time {
+        for s in ir_time.iter_mut() {
             *s *= scale;
         }
 
@@ -1562,8 +1568,11 @@ impl ConvolutionReverb {
             let part = &mut self.ir_parts[p];
             part.fill(Complex::new(0.0, 0.0));
             let base = p * CONV_BLOCK_SIZE;
-            for i in 0..CONV_BLOCK_SIZE {
-                part[i] = Complex::new(ir_time[base + i], 0.0);
+            for (dst, &src) in part
+                .iter_mut()
+                .zip(self.ir_time[base..base + CONV_BLOCK_SIZE].iter())
+            {
+                *dst = Complex::new(src, 0.0);
             }
             self.fft_fwd.process_with_scratch(part, &mut self.scratch);
         }
@@ -1612,6 +1621,10 @@ impl ConvolutionReverb {
             self.reset();
         }
 
+        // Time-align dry signal with the 1-block (256-sample) FFT convolution latency
+        // to prevent metallic comb-filtering on short IRs (MegaphoneHorn, TelephoneHandset).
+        let dry_delayed = self.dry_delay[self.pos];
+        self.dry_delay[self.pos] = input;
         self.in_buf[self.pos] = input;
         let wet = self.out_buf[self.pos];
         self.pos += 1;
@@ -1621,7 +1634,7 @@ impl ConvolutionReverb {
             self.process_block();
         }
 
-        lerp(input, wet, params.mix.clamp(0.0, 1.0))
+        lerp(dry_delayed, wet, params.mix.clamp(0.0, 1.0))
     }
 }
 
