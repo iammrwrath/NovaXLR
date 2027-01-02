@@ -56,16 +56,19 @@ fn app_window_is_maximized(window: tauri::WebviewWindow) -> bool {
 static SOCKET_PATH: &str = "/tmp/goxlr.socket";
 static NAMED_PIPE: &str = "@goxlr.socket";
 
-#[tokio::main]
-async fn main() -> Result<(), String> {
+fn main() -> Result<(), String> {
     // Under Wayland on Linux gtkwebkit has a bug which prevents it from launching correctly, the
     // following sets an ENV flag prior to startup that disables the DMABUF renderer to fix it.
+    // Must be set before starting the multi-threaded Tokio runtime.
     #[cfg(target_os = "linux")]
     env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
 
+    let rt = tokio::runtime::Runtime::new()
+        .map_err(|e| format!("Failed to create async runtime: {}", e))?;
+
     // If running the utility has an error, make sure log level is debug, and propagate the
     // error up to the user on Windows.
-    if let Err(e) = run_application().await {
+    if let Err(e) = rt.block_on(run_application()) {
         show_error("NovaXLR".into(), e.to_string());
         return Err(e.to_string());
     }
@@ -269,7 +272,7 @@ fn check_app_runtime(status: &Value) -> Result<Option<Value>, String> {
         if let Some(config) = status.get("config") {
             if let Some(activation) = config.get("activation") {
                 if let Some(path) = activation.get("active_path") {
-                    let exe = get_current_path();
+                    let exe = get_current_path()?;
 
                     let path = {
                         let mut found = None;
@@ -426,18 +429,18 @@ async fn manage(install: bool) -> Result<(), String> {
     if connection.is_err() {
         println!("Utility Not Running, changing config directly..");
         println!("Locating Settings File..");
-        let path = get_settings_file();
+        let path = get_settings_file()?;
         let json = if !&path.exists() {
             if !install {
                 // If we're removing, and the path is missing, do nothing.
                 return Ok(());
             }
-            create_settings_path(&path);
+            create_settings_path(&path)?;
             json!({ "activate": Value::Null })
         } else {
-            load_settings(&path)
+            load_settings(&path)?
         };
-        write_settings(&path, json, install);
+        write_settings(&path, json, install)?;
     } else {
         println!("Utility Running, attempting via IPC");
         let method = if install { "Install" } else { "Remove" };
@@ -445,7 +448,7 @@ async fn manage(install: bool) -> Result<(), String> {
         let mut socket: Socket<Value, Value> = Socket::new(connection.unwrap());
         if supports_activation(&mut socket).await {
             let path = if install {
-                Some(get_current_path())
+                Some(get_current_path()?)
             } else {
                 None
             };
@@ -455,7 +458,8 @@ async fn manage(install: bool) -> Result<(), String> {
             // Attempt to Register ourselves as the UI App..
             println!("Executing: {}", command);
 
-            let json = serde_json::from_str::<Value>(&command).unwrap();
+            let json = serde_json::from_str::<Value>(&command)
+                .map_err(|e| format!("Failed to serialize activator command: {}", e))?;
             let _ = socket.send(json).await;
         } else {
             return Err(format!("Unable to {}, Please stop NovaXLR first.", method));
@@ -480,41 +484,46 @@ fn get_platform_path(exe: PathBuf) -> String {
     format!("{}{}{}", quoter, exe.to_string_lossy(), quoter)
 }
 
-fn get_current_path() -> PathBuf {
+fn get_current_path() -> Result<PathBuf, String> {
     if let Ok(app_image) = env::var("APPIMAGE") {
         println!("Using AppImage at {}", &app_image);
-        PathBuf::from(app_image)
+        Ok(PathBuf::from(app_image))
     } else {
-        env::current_exe().unwrap()
+        env::current_exe().map_err(|e| format!("Unable to determine current executable path: {}", e))
     }
 }
 
-fn create_settings_path(path: &Path) {
+fn create_settings_path(path: &Path) -> Result<(), String> {
     println!("Creating path if needed..");
     if let Some(parent) = path.parent() {
         if let Err(e) = create_dir_all(parent) {
             if e.kind() != ErrorKind::AlreadyExists {
-                panic!("Unable to Create Project Directory");
+                return Err(format!("Unable to create project directory: {}", e));
             }
         }
     }
+    Ok(())
 }
 
-fn load_settings(path: &PathBuf) -> Value {
+fn load_settings(path: &PathBuf) -> Result<Value, String> {
     println!("Loading Existing Settings..");
     let path_str = String::from(path.to_string_lossy());
     match File::open(path) {
-        Ok(reader) => serde_json::from_reader(reader)
-            .unwrap_or_else(|_| panic!("Could not parse daemon settings file at {}", path_str)),
-        Err(_) => panic!(
-            "Could not open daemon settings file for reading at {}",
-            path_str
-        ),
+        Ok(reader) => serde_json::from_reader(reader).map_err(|e| {
+            format!(
+                "Could not parse daemon settings file at {}: {}",
+                path_str, e
+            )
+        }),
+        Err(e) => Err(format!(
+            "Could not open daemon settings file for reading at {}: {}",
+            path_str, e
+        )),
     }
 }
 
-fn write_settings(path: &PathBuf, mut value: Value, install: bool) {
-    let exe = get_current_path();
+fn write_settings(path: &PathBuf, mut value: Value, install: bool) -> Result<(), String> {
+    let exe = get_current_path()?;
 
     value["activate"] = if install {
         Value::String(get_platform_path(exe))
@@ -523,20 +532,24 @@ fn write_settings(path: &PathBuf, mut value: Value, install: bool) {
     };
 
     let path_str = String::from(path.to_string_lossy());
-    let writer = File::create(path).unwrap_or_else(|_| {
-        panic!(
-            "Could not open daemon settings file for writing at {}",
-            path_str
+    let writer = File::create(path).map_err(|e| {
+        format!(
+            "Could not open daemon settings file for writing at {}: {}",
+            path_str, e
         )
-    });
-    serde_json::to_writer_pretty(writer, &value)
-        .unwrap_or_else(|_| panic!("Could not write to daemon settings file at {}", path_str));
+    })?;
+    serde_json::to_writer_pretty(writer, &value).map_err(|e| {
+        format!(
+            "Could not write to daemon settings file at {}: {}",
+            path_str, e
+        )
+    })
 }
 
-fn get_settings_file() -> PathBuf {
+fn get_settings_file() -> Result<PathBuf, String> {
     let proj_dirs = ProjectDirs::from("org", "GoXLR-on-Linux", "GoXLR-Utility")
-        .expect("Couldn't find project directories");
-    proj_dirs.config_dir().join("settings.json")
+        .ok_or_else(|| "Couldn't find project directories".to_string())?;
+    Ok(proj_dirs.config_dir().join("settings.json"))
 }
 
 #[cfg(target_os = "linux")]
@@ -628,7 +641,7 @@ fn show_error(title: String, message: String) {
     match macos::MainThreadMarker::new() {
         Some(mtm) => macos::show_messagebox(mtm, title, message),
         None => {
-            macos::Queue::main().exec_async(|| {
+            macos::Queue::main().exec_sync(|| {
                 macos::show_messagebox(macos::MainThreadMarker::new().unwrap(), title, message);
             });
         }

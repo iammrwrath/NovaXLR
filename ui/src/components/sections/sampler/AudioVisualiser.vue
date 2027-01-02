@@ -174,7 +174,7 @@ export default {
       });
       store.setAccessibilityNotification(
           "polite",
-          $t('message.sampler.samples.waveform.sampleDeleted', {
+          this.$t('message.sampler.samples.waveform.sampleDeleted', {
             sampleName: this.sampleName,
             activeButton: this.activeButton,
             bank: this.activeBank

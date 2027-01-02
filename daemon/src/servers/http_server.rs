@@ -575,12 +575,16 @@ async fn upload_firmware(
         }
     }
 
+    if let Err(e) = file.flush() {
+        return HttpResponse::InternalServerError().body(format!("Failed to flush file: {e}"));
+    }
+    drop(file);
+
     // When we get here, the file has been uploaded successfully...
-    let data = app_data.read().await;
+    let usb_tx = app_data.read().await.usb_tx.clone();
     let (tx, rx) = oneshot::channel();
 
-    let _ = data
-        .usb_tx
+    let _ = usb_tx
         .send(DeviceCommand::RunFirmwareUpdate(
             serial,
             Some(file_path),

@@ -166,7 +166,8 @@ export default {
     },
 
     getCurrentPresetName() {
-      return store.getActiveDevice().effects.preset_names[store.getActiveDevice().effects.active_preset];
+      const effects = store.getActiveDevice()?.effects;
+      return effects ? effects.preset_names?.[effects.active_preset] ?? '' : '';
     },
 
     openPresets() {
@@ -242,7 +243,7 @@ export default {
     },
 
     getActivePreset() {
-      return store.getActiveDevice().effects.active_preset;
+      return store.getActiveDevice()?.effects?.active_preset;
     },
 
     getButtonId(preset_name) {

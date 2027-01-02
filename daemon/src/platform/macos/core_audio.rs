@@ -27,8 +27,8 @@ use coreaudio_sys::{
 use goxlr_usb::{PID_GOXLR_FULL, PID_GOXLR_MINI, VID_GOXLR};
 use io_kit_sys::types::io_iterator_t;
 use io_kit_sys::{
-    IOIteratorNext, IORegistryEntryCreateCFProperties, IOServiceGetMatchingServices,
-    IOServiceMatching, kIOMasterPortDefault,
+    IOIteratorNext, IOObjectRelease, IORegistryEntryCreateCFProperties,
+    IOServiceGetMatchingServices, IOServiceMatching, kIOMasterPortDefault,
 };
 
 const CORE_AUDIO_UID: &str = "com.apple.audio.CoreAudio";
@@ -377,54 +377,79 @@ pub fn get_goxlr_devices() -> Result<Vec<CoreAudioDevice>> {
     let uid = CFString::new("IOAudioEngineGlobalUniqueID");
     let dsc = CFString::new("IOAudioEngineDescription");
 
+    let iterator = unsafe { iterator.assume_init() };
+
     loop {
-        let service = unsafe { IOIteratorNext(iterator.assume_init()) };
+        let service = unsafe { IOIteratorNext(iterator) };
         if service == 0 {
             break;
         }
 
         // Pull the properties for this device..
         let mut dictionary = mem::MaybeUninit::<CFMutableDictionaryRef>::uninit();
-        unsafe {
+        let prop_status = unsafe {
             IORegistryEntryCreateCFProperties(
                 service,
                 dictionary.as_mut_ptr(),
                 kCFAllocatorDefault,
                 0,
-            );
+            )
+        };
+        unsafe {
+            IOObjectRelease(service);
+        }
+        if prop_status != KERN_SUCCESS as i32 {
+            continue;
         }
         let properties: CFDictionary<CFString, CFType> = unsafe {
-            CFMutableDictionary::wrap_under_get_rule(dictionary.assume_init()).to_immutable()
+            CFMutableDictionary::wrap_under_create_rule(dictionary.assume_init()).to_immutable()
         };
 
         // Check to see if this result includes 'idVendor' and 'idProduct'..
         if properties.contains_key(&pid) && properties.contains_key(&vid) {
             // Pull out the values..
-            let vid = properties.get(&vid).downcast::<CFNumber>().unwrap();
-            let pid = properties.get(&pid).downcast::<CFNumber>().unwrap();
+            let Some(vid) = properties
+                .get(&vid)
+                .downcast::<CFNumber>()
+                .and_then(|v| v.to_i32())
+            else {
+                continue;
+            };
+            let Some(pid) = properties
+                .get(&pid)
+                .downcast::<CFNumber>()
+                .and_then(|p| p.to_i32())
+            else {
+                continue;
+            };
 
             // Check whether the Vendor is TC-Helicon..
-            if vid.to_i32().unwrap() != VID_GOXLR as i32 {
+            if vid != VID_GOXLR as i32 {
                 continue;
             }
 
-            let pid = pid.to_i32().unwrap();
             // Check whether we're a GoXLR
             if pid == PID_GOXLR_FULL as i32 || pid == PID_GOXLR_MINI as i32 {
                 // Get the UID of this device..
-                if properties.contains_key(&uid) {
-                    let uid = properties.get(&uid).downcast::<CFString>().unwrap();
-
-                    if properties.contains_key(&dsc) {
-                        let description = properties.get(&dsc).downcast::<CFString>().unwrap();
-                        devices.push(CoreAudioDevice {
-                            display_name: description.to_string(),
-                            uid: uid.to_string(),
-                        });
-                    }
+                if let (Some(uid), Some(description)) = (
+                    properties
+                        .find(&uid)
+                        .and_then(|u| u.downcast::<CFString>()),
+                    properties
+                        .find(&dsc)
+                        .and_then(|d| d.downcast::<CFString>()),
+                ) {
+                    devices.push(CoreAudioDevice {
+                        display_name: description.to_string(),
+                        uid: uid.to_string(),
+                    });
                 }
             }
         }
+    }
+
+    unsafe {
+        IOObjectRelease(iterator);
     }
 
     Ok(devices)

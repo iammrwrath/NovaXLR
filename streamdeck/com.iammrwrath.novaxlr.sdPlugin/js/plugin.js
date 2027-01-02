@@ -52,6 +52,7 @@ function connectDaemon() {
       } else if (data && data.Patch) {
         // Fast JSON patch update
         applyDaemonPatch(data.Patch);
+        updateActiveSerial();
         updateAllActions();
       }
     } catch (err) {
@@ -74,11 +75,12 @@ function connectDaemon() {
 }
 
 function updateActiveSerial() {
-  if (!daemonStatus || !daemonStatus.mixers) return;
-  const serials = Object.keys(daemonStatus.mixers);
-  if (serials.length > 0) {
-    daemonSerial = serials[0];
+  if (!daemonStatus || !daemonStatus.mixers) {
+    daemonSerial = null;
+    return;
   }
+  const serials = Object.keys(daemonStatus.mixers);
+  daemonSerial = serials.includes(daemonSerial) ? daemonSerial : (serials[0] ?? null);
 }
 
 function applyDaemonPatch(patches) {
@@ -244,40 +246,39 @@ function handleKeyDown(action, context, settings) {
       }
       break;
 
-    case "com.iammrwrath.novaxlr.channelmute":
-      if (settings.channel) {
-        toggleChannelMute(mixer, settings.channel, settings.muteFunction, context);
-      }
+    case "com.iammrwrath.novaxlr.channelmute": {
+      const channel = settings.channel || "Mic";
+      toggleChannelMute(mixer, channel, settings.muteFunction, context);
       break;
+    }
 
-    case "com.iammrwrath.novaxlr.fadermute":
-      if (settings.fader) {
-        const fader = settings.fader;
-        const currentFader = mixer.fader_status && mixer.fader_status[fader];
-        const isMuted = currentFader && currentFader.mute_state !== "Unmuted";
-        const nextState = isMuted ? "Unmuted" : "MutedToAll";
-        sendDaemonCommand({ SetFaderMuteState: [fader, nextState] });
-      }
+    case "com.iammrwrath.novaxlr.fadermute": {
+      const fader = settings.fader || "A";
+      const currentFader = mixer.fader_status && mixer.fader_status[fader];
+      const isMuted = currentFader && currentFader.mute_state !== "Unmuted";
+      const nextState = isMuted ? "Unmuted" : "MutedToAll";
+      sendDaemonCommand({ SetFaderMuteState: [fader, nextState] });
       break;
+    }
 
-    case "com.iammrwrath.novaxlr.routing":
-      if (settings.input) {
-        const output = normalizeRoutingOutput(settings.output);
-        let isEnabled = false;
-        if (mixer.router && mixer.router[settings.input]) {
-          isEnabled = !!mixer.router[settings.input][output];
-        }
-        let targetState;
-        if (settings.mode === "turn_on") {
-          targetState = true;
-        } else if (settings.mode === "turn_off") {
-          targetState = false;
-        } else {
-          targetState = !isEnabled;
-        }
-        sendDaemonCommand({ SetRouter: [settings.input, output, targetState] });
+    case "com.iammrwrath.novaxlr.routing": {
+      const input = settings.input || "Microphone";
+      const output = normalizeRoutingOutput(settings.output);
+      let isEnabled = false;
+      if (mixer.router && mixer.router[input]) {
+        isEnabled = !!mixer.router[input][output];
       }
+      let targetState;
+      if (settings.mode === "turn_on") {
+        targetState = true;
+      } else if (settings.mode === "turn_off") {
+        targetState = false;
+      } else {
+        targetState = !isEnabled;
+      }
+      sendDaemonCommand({ SetRouter: [input, output, targetState] });
       break;
+    }
 
     case "com.iammrwrath.novaxlr.cough":
       const coughState = mixer.cough_button ? mixer.cough_button.state : "Unmuted";
@@ -285,29 +286,29 @@ function handleKeyDown(action, context, settings) {
       sendDaemonCommand({ SetCoughMuteState: nextCough });
       break;
 
-    case "com.iammrwrath.novaxlr.fxpreset":
-      if (settings.preset) {
-        if (/^Preset[1-6]$/.test(settings.preset)) {
-          sendDaemonCommand({ SetActiveEffectPreset: settings.preset });
-        } else {
-          sendDaemonCommand({ LoadEffectPreset: settings.preset });
-        }
-        showOk(context);
+    case "com.iammrwrath.novaxlr.fxpreset": {
+      const preset = settings.preset || "Preset1";
+      if (/^Preset[1-6]$/.test(preset)) {
+        sendDaemonCommand({ SetActiveEffectPreset: preset });
+      } else {
+        sendDaemonCommand({ LoadEffectPreset: preset });
       }
+      showOk(context);
       break;
+    }
 
     case "com.iammrwrath.novaxlr.bleep":
       sendDaemonCommand({ SetSwearButtonState: true });
       break;
 
-    case "com.iammrwrath.novaxlr.volume":
-      if (settings.channel) {
-        const currentVol = (mixer.levels && mixer.levels.volumes && mixer.levels.volumes[settings.channel]) ?? 128;
-        const delta = settings.step || 10;
-        const newVol = Math.max(0, Math.min(255, currentVol + delta));
-        sendDaemonCommand({ SetVolume: [settings.channel, newVol] });
-      }
+    case "com.iammrwrath.novaxlr.volume": {
+      const channel = settings.channel || "Music";
+      const currentVol = (mixer.levels && mixer.levels.volumes && mixer.levels.volumes[channel]) ?? 128;
+      const delta = settings.step || 10;
+      const newVol = Math.max(0, Math.min(255, currentVol + delta));
+      sendDaemonCommand({ SetVolume: [channel, newVol] });
       break;
+    }
 
     case "com.iammrwrath.novaxlr.soundboard":
       if (settings.samplePath) {

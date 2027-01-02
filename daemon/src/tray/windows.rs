@@ -78,7 +78,8 @@ fn create_window(state: DaemonState, tx: Sender<EventTriggers>) -> Result<()> {
 
         debug!("Generating Window Proc");
         let window_proc = GoXLRWindowProc::new(state.clone(), tx, hmenu);
-        let wrapped_proc: Rc<Box<dyn WindowProc>> = Rc::new(Box::new(window_proc));
+        let wrapped_proc: Rc<std::cell::RefCell<Box<dyn WindowProc>>> =
+            Rc::new(std::cell::RefCell::new(Box::new(window_proc)));
 
         debug!("Getting HWND");
         let hwnd = create_hwnd(wrapped_proc)?;
@@ -122,7 +123,7 @@ fn run_loop(msg_window: HWND, state: DaemonState) {
     debug!("Primary Loop Ended");
 }
 
-fn create_hwnd(proc: Rc<Box<dyn WindowProc>>) -> Result<HWND> {
+fn create_hwnd(proc: Rc<std::cell::RefCell<Box<dyn WindowProc>>>) -> Result<HWND> {
     let h_instance: HINSTANCE = unsafe { GetModuleHandleW(None) }?.into();
     let lp_sz_class_name = w!("NovaXLR");
     let lp_sz_window_name = w!("NovaXLR");
@@ -556,15 +557,22 @@ unsafe extern "system" fn raw_window_proc(
         unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, window_pointer as isize) };
     }
 
-    let window_pointer =
-        unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Box<dyn WindowProc> };
+    let window_pointer = unsafe {
+        GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const std::cell::RefCell<Box<dyn WindowProc>>
+    };
     let result = {
         if window_pointer.is_null() {
             None
         } else {
-            let reference = unsafe { Rc::from_raw(window_pointer) };
-            mem::forget(reference.clone());
-            unsafe { (*window_pointer).window_proc(hwnd, msg, wparam, lparam) }
+            let reference = unsafe {
+                Rc::increment_strong_count(window_pointer);
+                Rc::from_raw(window_pointer)
+            };
+            if let Ok(mut proc) = reference.try_borrow_mut() {
+                proc.window_proc(hwnd, msg, wparam, lparam)
+            } else {
+                None
+            }
         }
     };
 

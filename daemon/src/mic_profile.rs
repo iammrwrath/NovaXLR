@@ -179,10 +179,18 @@ impl MicProfileAdapter {
             threshold: self.profile.gate().threshold(),
             attack: GateTimes::iter()
                 .nth(self.profile.gate().attack() as usize)
-                .unwrap(),
+                .unwrap_or_else(|| {
+                    GateTimes::iter()
+                        .next_back()
+                        .expect("GateTimes is non-empty")
+                }),
             release: GateTimes::iter()
                 .nth(self.profile.gate().release() as usize)
-                .unwrap(),
+                .unwrap_or_else(|| {
+                    GateTimes::iter()
+                        .next_back()
+                        .expect("GateTimes is non-empty")
+                }),
             enabled: self.profile.gate().enabled(),
             attenuation: self.profile.gate().attenuation(),
         }
@@ -193,13 +201,25 @@ impl MicProfileAdapter {
             threshold: self.profile.compressor().threshold(),
             ratio: CompressorRatio::iter()
                 .nth(self.profile.compressor().ratio() as usize)
-                .unwrap(),
+                .unwrap_or_else(|| {
+                    CompressorRatio::iter()
+                        .next_back()
+                        .expect("CompressorRatio is non-empty")
+                }),
             attack: CompressorAttackTime::iter()
                 .nth(self.profile.compressor().attack() as usize)
-                .unwrap(),
+                .unwrap_or_else(|| {
+                    CompressorAttackTime::iter()
+                        .next_back()
+                        .expect("CompressorAttackTime is non-empty")
+                }),
             release: CompressorReleaseTime::iter()
                 .nth(self.profile.compressor().release() as usize)
-                .unwrap(),
+                .unwrap_or_else(|| {
+                    CompressorReleaseTime::iter()
+                        .next_back()
+                        .expect("CompressorReleaseTime is non-empty")
+                }),
             makeup_gain: self.profile.compressor().makeup(),
         }
     }

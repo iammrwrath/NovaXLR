@@ -52,10 +52,12 @@ export class Websocket {
             }
             this.#websocket = undefined;
         }
-        this.#websocket = new WebSocket(getWebsocketAddress());
+        const ws = new WebSocket(getWebsocketAddress());
+        this.#websocket = ws;
 
         let self = this;
-        self.#websocket.addEventListener('message', function (event) {
+        ws.addEventListener('message', function (event) {
+            if (self.#websocket !== ws) return;
             // A message can be one of two things, either a DaemonStatus, or an error..
             let json = JSON.parse(event.data);
 
@@ -76,14 +78,16 @@ export class Websocket {
             }
         });
 
-        self.#websocket.addEventListener('open', function () {
+        ws.addEventListener('open', function () {
+            if (self.#websocket !== ws) return;
             if (self.#connection_promise[0] !== undefined) {
                 self.#connection_promise[0]();
             }
             self.#connection_promise = [];
         });
 
-        self.#websocket.addEventListener('close', function () {
+        ws.addEventListener('close', function () {
+            if (self.#websocket !== ws) return;
             if (self.#connection_promise[1] !== undefined) {
                 self.#connection_promise[1]();
             }
@@ -99,10 +103,11 @@ export class Websocket {
                 self.#disconnect_callback = undefined;
             }
 
-            self.#websocket.close();
+            ws.close();
         });
 
-        self.#websocket.addEventListener('error', function () {
+        ws.addEventListener('error', function () {
+            if (self.#websocket !== ws) return;
             if (self.#connection_promise[1] !== undefined) {
                 self.#connection_promise[1]();
             }
@@ -117,7 +122,7 @@ export class Websocket {
                 self.#disconnect_callback();
                 self.#disconnect_callback = undefined;
             }
-            self.#websocket.close();
+            ws.close();
         });
 
         return new Promise((resolve, reject) => {
