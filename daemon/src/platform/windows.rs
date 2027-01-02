@@ -71,14 +71,20 @@ fn log_windows_driver_health() {
         && out.status.success()
     {
         let text = String::from_utf8_lossy(&out.stdout);
-        let ac_enabled = text
+        let ac_line = text
             .lines()
-            .find(|l| l.contains("Current AC Power Setting Index:"))
+            .find(|l| l.contains("Current AC Power Setting Index:"));
+        let dc_line = text
+            .lines()
+            .find(|l| l.contains("Current DC Power Setting Index:"));
+        if ac_line.is_none() && dc_line.is_none() {
+            debug!("Windows Driver Health: unable to parse powercfg USB Selective Suspend output.");
+            return;
+        }
+        let ac_enabled = ac_line
             .map(|l| l.trim().ends_with("0x00000001"))
             .unwrap_or(false);
-        let dc_enabled = text
-            .lines()
-            .find(|l| l.contains("Current DC Power Setting Index:"))
+        let dc_enabled = dc_line
             .map(|l| l.trim().ends_with("0x00000001"))
             .unwrap_or(false);
 

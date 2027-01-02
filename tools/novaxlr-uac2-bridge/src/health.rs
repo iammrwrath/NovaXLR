@@ -85,8 +85,12 @@ $devs = Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object {
 if ($devs) { $devs | ConvertTo-Json -Compress } else { '[]' }
 "#;
 
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
         let output = Command::new("powershell")
             .args(["-NoProfile", "-Command", ps_script])
+            .creation_flags(CREATE_NO_WINDOW)
             .output();
 
         let Ok(out) = output else {
@@ -149,6 +153,9 @@ fn query_usb_selective_suspend() -> String {
 
     #[cfg(target_os = "windows")]
     {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
         // Subgroup 2a737441-1930-4402-8d77-b2bebba308a3 = USB settings
         // Setting  48e6b7a6-50f5-4782-a5d4-53bb8f07e226 = USB selective suspend setting
         let output = Command::new("powercfg")
@@ -158,6 +165,7 @@ fn query_usb_selective_suspend() -> String {
                 "2a737441-1930-4402-8d77-b2bebba308a3",
                 "48e6b7a6-50f5-4782-a5d4-53bb8f07e226",
             ])
+            .creation_flags(CREATE_NO_WINDOW)
             .output();
 
         let Ok(out) = output else {
@@ -200,8 +208,12 @@ fn query_conflicting_processes() -> Vec<String> {
 
     #[cfg(target_os = "windows")]
     {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
         let output = Command::new("tasklist")
             .args(["/FO", "CSV", "/NH"])
+            .creation_flags(CREATE_NO_WINDOW)
             .output();
 
         let Ok(out) = output else {
