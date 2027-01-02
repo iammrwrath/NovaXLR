@@ -1821,7 +1821,7 @@ impl AutoTune {
         let mut best_corr = 0.0_f32;
         let compare_len = (AUTOTUNE_WIN - max_lag).min(192);
 
-        for lag in (min_lag..=max_lag).step_by(2) {
+        let corr_at = |lag: usize| -> f32 {
             let mut dot = 0.0_f32;
             let mut e1 = 1e-6_f32;
             let mut e2 = 1e-6_f32;
@@ -1832,7 +1832,11 @@ impl AutoTune {
                 e1 += a * a;
                 e2 += b * b;
             }
-            let corr = dot / (e1 * e2).sqrt();
+            dot / (e1 * e2).sqrt()
+        };
+
+        for lag in (min_lag..=max_lag).step_by(2) {
+            let corr = corr_at(lag);
             if corr > best_corr {
                 best_corr = corr;
                 best_lag = lag;
@@ -1840,7 +1844,33 @@ impl AutoTune {
         }
 
         if best_corr > 0.55 && best_lag > 0 {
-            Some(self.sample_rate / (best_lag as f32))
+            // Refine coarse 2-sample lag to 1-sample + parabolic sub-sample accuracy
+            // to eliminate 20-40 cent pitch quantization wobble on higher voices.
+            let lo = best_lag.saturating_sub(1).max(min_lag);
+            let hi = (best_lag + 1).min(max_lag);
+            for lag in lo..=hi {
+                let corr = corr_at(lag);
+                if corr > best_corr {
+                    best_corr = corr;
+                    best_lag = lag;
+                }
+            }
+
+            let refined_lag = if best_lag > min_lag && best_lag < max_lag {
+                let c_prev = corr_at(best_lag - 1);
+                let c_next = corr_at(best_lag + 1);
+                let denom = c_prev - 2.0 * best_corr + c_next;
+                if denom.abs() > 1e-6 {
+                    let delta = (0.5 * (c_prev - c_next) / denom).clamp(-0.5, 0.5);
+                    (best_lag as f32) + delta
+                } else {
+                    best_lag as f32
+                }
+            } else {
+                best_lag as f32
+            };
+
+            Some(self.sample_rate / refined_lag)
         } else {
             None
         }
