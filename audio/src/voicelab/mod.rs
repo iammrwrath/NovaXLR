@@ -6,8 +6,9 @@ use nnnoiseless::DenoiseState;
 use serde::{Deserialize, Serialize};
 
 use self::dsp::{
-    Bitcrusher, BitcrusherParams, ConvolutionReverb, ConvolverbParams, DeEsser, DeEsserParams,
-    DeviceFilter, DeviceFilterParams, Distortion, DistortionParams, EchoDelay, EchoDelayParams,
+    AmbientLayer, AmbientParams, AutoTune, AutoTuneParams, Bitcrusher, BitcrusherParams,
+    ConvolutionReverb, ConvolverbParams, DeEsser, DeEsserParams, DeviceFilter, DeviceFilterParams,
+    Distortion, DistortionParams, Dynamics, DynamicsParams, EchoDelay, EchoDelayParams,
     FormantParams, FormantShifter, Modulation, ModulationParams, PitchShifter, PitchShifterParams,
     Reverb, ReverbParams, RingModParams, RingModulator, SoftLimiter, Vocoder, VocoderParams,
     VoiceEq, VoiceEqParams,
@@ -36,6 +37,12 @@ pub struct VoiceLabParams {
     pub formant: FormantParams,
     #[serde(default)]
     pub convolverb: ConvolverbParams,
+    #[serde(default)]
+    pub dynamics: DynamicsParams,
+    #[serde(default)]
+    pub autotune: AutoTuneParams,
+    #[serde(default)]
+    pub ambient: AmbientParams,
 }
 
 impl Default for VoiceLabParams {
@@ -56,6 +63,9 @@ impl Default for VoiceLabParams {
             eq: VoiceEqParams::default(),
             formant: FormantParams::default(),
             convolverb: ConvolverbParams::default(),
+            dynamics: DynamicsParams::default(),
+            autotune: AutoTuneParams::default(),
+            ambient: AmbientParams::default(),
         }
     }
 }
@@ -109,6 +119,16 @@ impl VoiceLabParams {
         p.formant.shift_semitones = sanitize_f32(p.formant.shift_semitones, 0.0, -8.0, 8.0);
         p.formant.mix = sanitize_f32(p.formant.mix, 1.0, 0.0, 1.0);
         p.convolverb.mix = sanitize_f32(p.convolverb.mix, 0.35, 0.0, 1.0);
+        p.dynamics.gate_threshold_db =
+            sanitize_f32(p.dynamics.gate_threshold_db, -48.0, -60.0, -10.0);
+        p.dynamics.comp_threshold_db =
+            sanitize_f32(p.dynamics.comp_threshold_db, -18.0, -40.0, 0.0);
+        p.dynamics.comp_ratio = sanitize_f32(p.dynamics.comp_ratio, 3.0, 1.0, 12.0);
+        p.dynamics.makeup_db = sanitize_f32(p.dynamics.makeup_db, 2.0, -6.0, 12.0);
+        p.autotune.key %= 12;
+        p.autotune.retune_speed = sanitize_f32(p.autotune.retune_speed, 0.85, 0.05, 1.0);
+        p.autotune.mix = sanitize_f32(p.autotune.mix, 1.0, 0.0, 1.0);
+        p.ambient.level = sanitize_f32(p.ambient.level, 0.04, 0.0, 0.25);
         p
     }
 }
@@ -184,6 +204,9 @@ pub struct VoiceLabProcessor {
     eq: VoiceEq,
     formant: FormantShifter,
     convolverb: ConvolutionReverb,
+    dynamics: Dynamics,
+    autotune: AutoTune,
+    ambient: AmbientLayer,
     limiter: SoftLimiter,
     dry_rms_sq: f32,
     wet_rms_sq: f32,
@@ -223,6 +246,9 @@ impl VoiceLabProcessor {
             eq: VoiceEq::new(sr),
             formant: FormantShifter::new(),
             convolverb: ConvolutionReverb::new(sr),
+            dynamics: Dynamics::new(sr),
+            autotune: AutoTune::new(sr),
+            ambient: AmbientLayer::new(sr),
             limiter: SoftLimiter::new(0.95),
             dry_rms_sq: 0.0,
             wet_rms_sq: 0.0,
@@ -261,6 +287,9 @@ impl VoiceLabProcessor {
         self.eq.reset();
         self.formant.reset();
         self.convolverb.reset();
+        self.dynamics.reset();
+        self.autotune.reset();
+        self.ambient.reset();
         self.dry_rms_sq = 0.0;
         self.wet_rms_sq = 0.0;
         self.norm_gain = 1.0;
@@ -303,7 +332,9 @@ impl VoiceLabProcessor {
         };
 
         let mut x = clean_voice;
+        x = self.dynamics.process(x, &self.params.dynamics);
         x = self.de_esser.process(x, &self.params.de_esser);
+        x = self.autotune.process(x, &self.params.autotune);
         x = self.pitch.process(x, &self.params.pitch);
         x = self.formant.process(x, &self.params.formant);
         x = self.vocoder.process(x, &self.params.vocoder);
@@ -316,6 +347,7 @@ impl VoiceLabProcessor {
         x = self.reverb.process(x, &self.params.reverb);
         x = self.convolverb.process(x, &self.params.convolverb);
         x = self.eq.process(x, &self.params.eq);
+        x = self.ambient.process(x, &self.params.ambient);
 
         let raw_wet = if x.is_finite() { x } else { 0.0 };
 
@@ -359,7 +391,7 @@ impl VoiceLabProcessor {
 
 #[cfg(test)]
 mod tests {
-    use super::dsp::{DistortionMode, RingWaveform};
+    use super::dsp::{AmbientKind, DistortionMode, IrPreset, MusicalScale, RingWaveform};
     use super::*;
     use std::f32::consts::TAU;
 
@@ -388,7 +420,7 @@ mod tests {
     #[test]
     fn all_builtin_presets_produce_finite_bounded_output() {
         let presets = builtin_presets();
-        assert_eq!(presets.len(), 20);
+        assert_eq!(presets.len(), 21);
 
         let input = sine_wave(1024, 220.0, 48000.0);
         for preset in presets {
@@ -601,6 +633,96 @@ mod tests {
                         room_size: 0.8,
                         damping: 0.3,
                         mix: 0.8,
+                    },
+                    ..Default::default()
+                },
+            ),
+            (
+                "de_esser",
+                VoiceLabParams {
+                    enabled: true,
+                    de_esser: DeEsserParams {
+                        enabled: true,
+                        freq_hz: 6800.0,
+                        threshold: 0.02,
+                        amount: 0.8,
+                    },
+                    ..Default::default()
+                },
+            ),
+            (
+                "eq",
+                VoiceLabParams {
+                    enabled: true,
+                    eq: VoiceEqParams {
+                        enabled: true,
+                        low_gain_db: 6.0,
+                        mid_gain_db: -4.0,
+                        high_gain_db: 4.0,
+                    },
+                    ..Default::default()
+                },
+            ),
+            (
+                "formant",
+                VoiceLabParams {
+                    enabled: true,
+                    formant: FormantParams {
+                        enabled: true,
+                        shift_semitones: 3.0,
+                        mix: 1.0,
+                    },
+                    ..Default::default()
+                },
+            ),
+            (
+                "convolverb",
+                VoiceLabParams {
+                    enabled: true,
+                    convolverb: ConvolverbParams {
+                        enabled: true,
+                        ir: IrPreset::Cathedral,
+                        mix: 0.8,
+                    },
+                    ..Default::default()
+                },
+            ),
+            (
+                "dynamics",
+                VoiceLabParams {
+                    enabled: true,
+                    dynamics: DynamicsParams {
+                        enabled: true,
+                        gate_threshold_db: -45.0,
+                        comp_threshold_db: -20.0,
+                        comp_ratio: 4.0,
+                        makeup_db: 3.0,
+                    },
+                    ..Default::default()
+                },
+            ),
+            (
+                "autotune",
+                VoiceLabParams {
+                    enabled: true,
+                    autotune: AutoTuneParams {
+                        enabled: true,
+                        key: 0,
+                        scale: MusicalScale::Minor,
+                        retune_speed: 0.9,
+                        mix: 1.0,
+                    },
+                    ..Default::default()
+                },
+            ),
+            (
+                "ambient",
+                VoiceLabParams {
+                    enabled: true,
+                    ambient: AmbientParams {
+                        enabled: true,
+                        kind: AmbientKind::RadioStatic,
+                        level: 0.1,
                     },
                     ..Default::default()
                 },

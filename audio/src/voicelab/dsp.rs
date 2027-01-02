@@ -147,7 +147,7 @@ impl PitchShifter {
         let len = self.buffer.len();
         self.buffer[self.write_idx] = input;
 
-        if !params.enabled || params.mix <= 0.0 || params.semitones.abs() < 0.01 {
+        if !params.enabled || params.mix <= 0.0 {
             self.write_idx = (self.write_idx + 1) % len;
             return input;
         }
@@ -184,9 +184,10 @@ impl PitchShifter {
         let win_a = 0.5 - 0.5 * (TAU * self.phase).cos();
         let win_b = 0.5 - 0.5 * (TAU * phase_b).cos();
 
-        // Dual Hann-windowed crossfade on shifted grains loses ~2 dB RMS; compensate gently.
+        // Scale RMS compensation smoothly from 1.0 at 0 st to 1.22 when shifting (click-free AutoTune)
+        let rms_comp = 1.0 + 0.22 * semitones.abs().min(1.0);
         let wet =
-            (self.read_cubic(delay_a) * win_a + self.read_cubic(delay_b) * win_b) * 1.22;
+            (self.read_cubic(delay_a) * win_a + self.read_cubic(delay_b) * win_b) * rms_comp;
         self.write_idx = (self.write_idx + 1) % len;
 
         let mix = params.mix.clamp(0.0, 1.0);
@@ -1344,6 +1345,8 @@ impl FormantShifter {
             return input;
         }
 
+        // Read time-aligned dry sample (512-sample STFT delay) before overwriting to avoid comb-filtering
+        let dry_delayed = self.in_ring[self.ring_pos];
         self.in_ring[self.ring_pos] = input;
         let wet = self.out_ring[self.ring_pos];
         self.out_ring[self.ring_pos] = 0.0;
@@ -1356,7 +1359,7 @@ impl FormantShifter {
             self.process_frame(params.shift_semitones);
         }
 
-        lerp(input, wet, params.mix.clamp(0.0, 1.0))
+        lerp(dry_delayed, wet, params.mix.clamp(0.0, 1.0))
     }
 }
 
@@ -1619,6 +1622,369 @@ impl ConvolutionReverb {
         }
 
         lerp(input, wet, params.mix.clamp(0.0, 1.0))
+    }
+}
+
+/// Parameters for the per-preset Noise Gate + Soft-Knee Compressor (`Dynamics`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct DynamicsParams {
+    pub enabled: bool,
+    /// Noise gate threshold in dBFS (-60.0 to -10.0; -60.0 effectively disables gating).
+    pub gate_threshold_db: f32,
+    /// Compressor threshold in dBFS (-40.0 to 0.0).
+    pub comp_threshold_db: f32,
+    /// Compression ratio (1.0 = no compression, 10.0 = heavy limiting).
+    pub comp_ratio: f32,
+    /// Output makeup gain in dB (-6.0 to +12.0).
+    pub makeup_db: f32,
+}
+
+impl Default for DynamicsParams {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            gate_threshold_db: -48.0,
+            comp_threshold_db: -18.0,
+            comp_ratio: 3.0,
+            makeup_db: 2.0,
+        }
+    }
+}
+
+/// Real-time Noise Gate + Soft-Knee Vocal Compressor (zero allocations, Mini & Full compatible).
+pub struct Dynamics {
+    env: f32,
+    gate_gain: f32,
+    attack_coeff: f32,
+    release_coeff: f32,
+    gate_open_coeff: f32,
+    gate_close_coeff: f32,
+}
+
+impl Dynamics {
+    pub fn new(sample_rate: f32) -> Self {
+        let sr = sample_rate.max(8000.0);
+        Self {
+            env: 0.0,
+            gate_gain: 1.0,
+            attack_coeff: (-1.0 / (0.005 * sr)).exp(),
+            release_coeff: (-1.0 / (0.065 * sr)).exp(),
+            gate_open_coeff: (-1.0 / (0.003 * sr)).exp(),
+            gate_close_coeff: (-1.0 / (0.080 * sr)).exp(),
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.env = 0.0;
+        self.gate_gain = 1.0;
+    }
+
+    pub fn process(&mut self, input: f32, params: &DynamicsParams) -> f32 {
+        if !params.enabled {
+            return input;
+        }
+        let level = input.abs();
+        let env_c = if level > self.env {
+            self.attack_coeff
+        } else {
+            self.release_coeff
+        };
+        self.env = sanitize_sample(env_c * self.env + (1.0 - env_c) * level);
+        let level_db = 20.0 * self.env.max(1e-6).log10();
+
+        // 1. Smooth noise gate
+        let gate_thresh = params.gate_threshold_db.clamp(-60.0, -10.0);
+        let target_gate = if level_db >= gate_thresh { 1.0 } else { 0.05 };
+        let gc = if target_gate > self.gate_gain {
+            self.gate_open_coeff
+        } else {
+            self.gate_close_coeff
+        };
+        self.gate_gain = gc * self.gate_gain + (1.0 - gc) * target_gate;
+
+        // 2. Soft-knee compressor (6 dB knee)
+        let comp_thresh = params.comp_threshold_db.clamp(-40.0, 0.0);
+        let ratio = params.comp_ratio.clamp(1.0, 12.0);
+        let over_db = level_db - comp_thresh;
+        let reduction_db = if over_db <= -3.0 {
+            0.0
+        } else if over_db < 3.0 {
+            let x = over_db + 3.0;
+            (1.0 - 1.0 / ratio) * (x * x) / 12.0
+        } else {
+            over_db * (1.0 - 1.0 / ratio)
+        };
+
+        let makeup = params.makeup_db.clamp(-6.0, 12.0);
+        let total_gain = 10.0_f32.powf((makeup - reduction_db) / 20.0) * self.gate_gain;
+        sanitize_sample(input * total_gain)
+    }
+}
+
+/// Musical scale for software AutoTune pitch snapping.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MusicalScale {
+    #[default]
+    Chromatic,
+    Major,
+    Minor,
+    Pentatonic,
+}
+
+/// Parameters for software AutoTune (F0 pitch tracker + musical scale snap + WSOLA shifter).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct AutoTuneParams {
+    pub enabled: bool,
+    /// Root key in semitones (0 = C, 1 = C#, ..., 11 = B).
+    pub key: u8,
+    pub scale: MusicalScale,
+    /// Retune speed (0.0 = natural slow, 1.0 = instant robotic T-Pain snap).
+    pub retune_speed: f32,
+    pub mix: f32,
+}
+
+impl Default for AutoTuneParams {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            key: 0,
+            scale: MusicalScale::Minor,
+            retune_speed: 0.85,
+            mix: 1.0,
+        }
+    }
+}
+
+const AUTOTUNE_WIN: usize = 512;
+const AUTOTUNE_HOP: usize = 128;
+
+/// Real-time software AutoTune using autocorrelation F0 tracking + scale quantization + WSOLA.
+pub struct AutoTune {
+    ring: [f32; AUTOTUNE_WIN],
+    ring_pos: usize,
+    hop_counter: usize,
+    current_shift: f32,
+    target_shift: f32,
+    shifter: PitchShifter,
+    sample_rate: f32,
+}
+
+impl AutoTune {
+    pub fn new(sample_rate: f32) -> Self {
+        let sr = sample_rate.max(8000.0);
+        Self {
+            ring: [0.0; AUTOTUNE_WIN],
+            ring_pos: 0,
+            hop_counter: 0,
+            current_shift: 0.0,
+            target_shift: 0.0,
+            shifter: PitchShifter::new(sr),
+            sample_rate: sr,
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.ring.fill(0.0);
+        self.ring_pos = 0;
+        self.hop_counter = 0;
+        self.current_shift = 0.0;
+        self.target_shift = 0.0;
+        self.shifter.reset();
+    }
+
+    fn estimate_f0(&self) -> Option<f32> {
+        let min_lag = ((self.sample_rate / 500.0) as usize).clamp(16, AUTOTUNE_WIN / 2 - 1);
+        let max_lag = ((self.sample_rate / 75.0) as usize).clamp(min_lag + 1, AUTOTUNE_WIN - 64);
+
+        let mut energy = 0.0_f32;
+        for &s in &self.ring {
+            energy += s * s;
+        }
+        if energy < 0.0005 {
+            return None;
+        }
+
+        let mut best_lag = 0usize;
+        let mut best_corr = 0.0_f32;
+        let compare_len = (AUTOTUNE_WIN - max_lag).min(192);
+
+        for lag in (min_lag..=max_lag).step_by(2) {
+            let mut dot = 0.0_f32;
+            let mut e1 = 1e-6_f32;
+            let mut e2 = 1e-6_f32;
+            for i in (0..compare_len).step_by(2) {
+                let a = self.ring[(self.ring_pos + i) % AUTOTUNE_WIN];
+                let b = self.ring[(self.ring_pos + i + lag) % AUTOTUNE_WIN];
+                dot += a * b;
+                e1 += a * a;
+                e2 += b * b;
+            }
+            let corr = dot / (e1 * e2).sqrt();
+            if corr > best_corr {
+                best_corr = corr;
+                best_lag = lag;
+            }
+        }
+
+        if best_corr > 0.55 && best_lag > 0 {
+            Some(self.sample_rate / (best_lag as f32))
+        } else {
+            None
+        }
+    }
+
+    fn snap_semitone(midi_note: f32, key: u8, scale: MusicalScale) -> f32 {
+        let intervals: &[i32] = match scale {
+            MusicalScale::Chromatic => &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+            MusicalScale::Major => &[0, 2, 4, 5, 7, 9, 11],
+            MusicalScale::Minor => &[0, 2, 3, 5, 7, 8, 10],
+            MusicalScale::Pentatonic => &[0, 2, 4, 7, 9],
+        };
+        let key_off = (key % 12) as f32;
+        let rel = midi_note - key_off;
+        let octave = (rel / 12.0).floor();
+
+        let mut best_target = rel.round();
+        let mut best_dist = f32::INFINITY;
+        for oct_shift in -1..=1 {
+            for &iv in intervals {
+                let cand = (octave + oct_shift as f32) * 12.0 + (iv as f32);
+                let dist = (cand - rel).abs();
+                if dist < best_dist {
+                    best_dist = dist;
+                    best_target = cand;
+                }
+            }
+        }
+        (best_target - rel).clamp(-6.0, 6.0)
+    }
+
+    pub fn process(&mut self, input: f32, params: &AutoTuneParams) -> f32 {
+        if !params.enabled || params.mix <= 0.0 {
+            return input;
+        }
+
+        self.ring[self.ring_pos] = input;
+        self.ring_pos = (self.ring_pos + 1) % AUTOTUNE_WIN;
+        self.hop_counter += 1;
+
+        if self.hop_counter >= AUTOTUNE_HOP {
+            self.hop_counter = 0;
+            if let Some(f0) = self.estimate_f0() {
+                let midi = 69.0 + 12.0 * (f0 / 440.0).log2();
+                self.target_shift = Self::snap_semitone(midi, params.key, params.scale);
+            } else {
+                self.target_shift *= 0.85;
+            }
+        }
+
+        let speed = params.retune_speed.clamp(0.05, 1.0);
+        let alpha = 0.002 + speed * 0.06;
+        self.current_shift += (self.target_shift - self.current_shift) * alpha;
+
+        let pitch_params = PitchShifterParams {
+            enabled: true,
+            semitones: self.current_shift,
+            mix: params.mix.clamp(0.0, 1.0),
+        };
+        self.shifter.process(input, &pitch_params)
+    }
+}
+
+/// Procedural background ambient bed type.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AmbientKind {
+    #[default]
+    RadioStatic,
+    CaveWind,
+    VinylCrackle,
+}
+
+/// Parameters for the subtle procedural background ambient layer (speech-gated).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct AmbientParams {
+    pub enabled: bool,
+    pub kind: AmbientKind,
+    /// Ambient bed level (0.0 to 0.25).
+    pub level: f32,
+}
+
+impl Default for AmbientParams {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            kind: AmbientKind::RadioStatic,
+            level: 0.04,
+        }
+    }
+}
+
+/// Zero-allocation procedural ambient texture generator (radio static, cave wind, vinyl crackle).
+pub struct AmbientLayer {
+    rng: u32,
+    bp: Biquad,
+    lp: Biquad,
+    lfo_phase: f32,
+    speech_env: f32,
+    sample_rate: f32,
+}
+
+impl AmbientLayer {
+    pub fn new(sample_rate: f32) -> Self {
+        let sr = sample_rate.max(8000.0);
+        let mut bp = Biquad::new();
+        bp.set_bandpass(sr, 1800.0, 1.2);
+        let mut lp = Biquad::new();
+        lp.set_lowpass(sr, 380.0, 0.707);
+        Self {
+            rng: 0x5EED_1234,
+            bp,
+            lp,
+            lfo_phase: 0.0,
+            speech_env: 0.0,
+            sample_rate: sr,
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.bp.reset();
+        self.lp.reset();
+        self.lfo_phase = 0.0;
+        self.speech_env = 0.0;
+    }
+
+    #[inline]
+    fn next_noise(&mut self) -> f32 {
+        self.rng ^= self.rng << 13;
+        self.rng ^= self.rng >> 17;
+        self.rng ^= self.rng << 5;
+        ((self.rng as f32) / (u32::MAX as f32)) * 2.0 - 1.0
+    }
+
+    pub fn process(&mut self, input: f32, params: &AmbientParams) -> f32 {
+        if !params.enabled || params.level <= 0.0 {
+            return input;
+        }
+        // Only fade in ambient bed while speech is active so silence stays quiet
+        let target = if input.abs() > 0.004 { 1.0 } else { 0.0 };
+        self.speech_env += (target - self.speech_env) * 0.002;
+
+        let n = self.next_noise();
+        let texture = match params.kind {
+            AmbientKind::RadioStatic => self.bp.process(n) * 0.65,
+            AmbientKind::CaveWind => {
+                self.lfo_phase = (self.lfo_phase + 0.18 / self.sample_rate).rem_euclid(1.0);
+                let swell = 0.6 + 0.4 * (TAU * self.lfo_phase).sin();
+                self.lp.process(n) * swell * 1.4
+            }
+            AmbientKind::VinylCrackle => {
+                let pop = if n.abs() > 0.996 { n * 3.5 } else { 0.0 };
+                self.bp.process(n) * 0.12 + pop
+            }
+        };
+
+        let lvl = params.level.clamp(0.0, 0.25) * self.speech_env;
+        sanitize_sample(input + texture * lvl)
     }
 }
 

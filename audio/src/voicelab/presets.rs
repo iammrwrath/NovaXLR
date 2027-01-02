@@ -2,9 +2,10 @@ use serde::{Deserialize, Serialize};
 
 use super::VoiceLabParams;
 use super::dsp::{
-    BitcrusherParams, ConvolverbParams, DeEsserParams, DeviceFilterParams, DistortionMode,
-    DistortionParams, EchoDelayParams, FormantParams, IrPreset, ModulationParams,
-    PitchShifterParams, ReverbParams, RingModParams, RingWaveform, VocoderParams, VoiceEqParams,
+    AmbientKind, AmbientParams, AutoTuneParams, BitcrusherParams, ConvolverbParams, DeEsserParams,
+    DeviceFilterParams, DistortionMode, DistortionParams, DynamicsParams, EchoDelayParams,
+    FormantParams, IrPreset, ModulationParams, MusicalScale, PitchShifterParams, ReverbParams,
+    RingModParams, RingWaveform, VocoderParams, VoiceEqParams,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -16,7 +17,7 @@ pub struct VoiceLabPreset {
     pub params: VoiceLabParams,
 }
 
-/// Returns the 20 built-in NovaXLR VoiceLab DSP presets.
+/// Returns the 21 built-in NovaXLR VoiceLab DSP presets (GoXLR Mini & Full compatible).
 pub fn builtin_presets() -> Vec<VoiceLabPreset> {
     vec![
         VoiceLabPreset {
@@ -463,6 +464,13 @@ pub fn builtin_presets() -> Vec<VoiceLabPreset> {
                     threshold: 0.055,
                     amount: 0.65,
                 },
+                dynamics: DynamicsParams {
+                    enabled: true,
+                    gate_threshold_db: -46.0,
+                    comp_threshold_db: -18.0,
+                    comp_ratio: 3.2,
+                    makeup_db: 2.5,
+                },
                 convolverb: ConvolverbParams {
                     enabled: true,
                     ir: IrPreset::StudioRoom,
@@ -587,6 +595,55 @@ pub fn builtin_presets() -> Vec<VoiceLabPreset> {
                     low_gain_db: -2.0,
                     mid_gain_db: 1.5,
                     high_gain_db: -2.5,
+                },
+                ambient: AmbientParams {
+                    enabled: true,
+                    kind: AmbientKind::CaveWind,
+                    level: 0.035,
+                },
+                ..Default::default()
+            },
+        },
+        VoiceLabPreset {
+            id: "autotune_cyber".to_string(),
+            name: "Hard-Tune / AutoTune".to_string(),
+            category: "Sci-Fi & Robot".to_string(),
+            description: "Real-time software AutoTune snapped to C Minor with studio polish (works on GoXLR Mini & Full)."
+                .to_string(),
+            params: VoiceLabParams {
+                enabled: true,
+                dry_wet: 1.0,
+                dynamics: DynamicsParams {
+                    enabled: true,
+                    gate_threshold_db: -48.0,
+                    comp_threshold_db: -16.0,
+                    comp_ratio: 3.5,
+                    makeup_db: 2.0,
+                },
+                de_esser: DeEsserParams {
+                    enabled: true,
+                    freq_hz: 6800.0,
+                    threshold: 0.055,
+                    amount: 0.65,
+                },
+                autotune: AutoTuneParams {
+                    enabled: true,
+                    key: 0,
+                    scale: MusicalScale::Minor,
+                    retune_speed: 0.92,
+                    mix: 1.0,
+                },
+                reverb: ReverbParams {
+                    enabled: true,
+                    room_size: 0.45,
+                    damping: 0.50,
+                    mix: 0.16,
+                },
+                eq: VoiceEqParams {
+                    enabled: true,
+                    low_gain_db: 1.5,
+                    mid_gain_db: 2.0,
+                    high_gain_db: 2.5,
                 },
                 ..Default::default()
             },

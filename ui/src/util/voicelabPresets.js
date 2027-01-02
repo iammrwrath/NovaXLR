@@ -8,6 +8,7 @@
 
 export const VOICELAB_CATEGORIES = [
     "All",
+    "Utility",
     "Characters",
     "Sci-Fi & Robot",
     "Devices",
@@ -122,8 +123,10 @@ export const VOICELAB_PRESETS = [
         },
         software: {
             enabled: true,
+            de_esser: { enabled: true, freq_hz: 7000.0, threshold: 0.05, amount: 0.65 },
             pitch: { enabled: true, semitones: 4.5, mix: 0.95 },
-            modulation: { enabled: true, rate_hz: 1.8, depth_ms: 2.5, feedback: 0.2, mix: 0.25 },
+            modulation: { enabled: true, rate_hz: 1.8, depth_ms: 2.5, feedback: 0.2, mix: 0.2 },
+            eq: { enabled: true, low_gain_db: -2.0, mid_gain_db: 2.5, high_gain_db: 2.0 },
         },
     },
     {
@@ -377,6 +380,7 @@ export const VOICELAB_PRESETS = [
         },
         software: {
             enabled: true,
+            dynamics: { enabled: true, gate_threshold_db: -46.0, comp_threshold_db: -18.0, comp_ratio: 3.2, makeup_db: 2.5 },
             de_esser: { enabled: true, freq_hz: 6800.0, threshold: 0.055, amount: 0.65 },
             convolverb: { enabled: true, ir: "StudioRoom", mix: 0.16 },
             eq: { enabled: true, low_gain_db: 3.5, mid_gain_db: 2.0, high_gain_db: 2.5 },
@@ -451,6 +455,31 @@ export const VOICELAB_PRESETS = [
             reverb: { enabled: true, room_size: 0.88, damping: 0.4, mix: 0.32 },
             convolverb: { enabled: true, ir: "Cathedral", mix: 0.35 },
             eq: { enabled: true, low_gain_db: -2.0, mid_gain_db: 1.5, high_gain_db: -2.5 },
+            ambient: { enabled: true, kind: "CaveWind", level: 0.035 },
+        },
+    },
+    {
+        id: "autotune_cyber",
+        name: "Hard-Tune / AutoTune",
+        category: "Sci-Fi & Robot",
+        description: "Real-time software AutoTune snapped to C Minor with studio polish (works on GoXLR Mini & Full).",
+        hardware: {
+            fxEnabled: true,
+            reverb: { style: "RealPlate", amount: 16, decay: 900 },
+            echo: { style: "Quarter", amount: 0, feedback: 0 },
+            pitch: { style: "Wide", amount: 0, character: 50 },
+            gender: { style: "Medium", amount: 0 },
+            megaphone: { enabled: false },
+            robot: { enabled: false },
+            hardTune: { enabled: true, style: "Natural", amount: 90, rate: 95, window: 150 },
+        },
+        software: {
+            enabled: true,
+            dynamics: { enabled: true, gate_threshold_db: -48.0, comp_threshold_db: -16.0, comp_ratio: 3.5, makeup_db: 2.0 },
+            de_esser: { enabled: true, freq_hz: 6800.0, threshold: 0.055, amount: 0.65 },
+            autotune: { enabled: true, key: 0, scale: "Minor", retune_speed: 0.92, mix: 1.0 },
+            reverb: { enabled: true, room_size: 0.45, damping: 0.5, mix: 0.16 },
+            eq: { enabled: true, low_gain_db: 1.5, mid_gain_db: 2.0, high_gain_db: 2.5 },
         },
     },
 ];
