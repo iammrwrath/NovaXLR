@@ -1,0 +1,16 @@
+[package]
+name = "novaxlr-uac2-bridge"
+version = "0.1.0"
+edition = "2021"
+description = "Standalone experimental GoXLR UAC2 (usbaudio2.sys) channel bridge & Windows driver health inspector"
+
+# Keep completely isolated from the root NovaXLR workspace so production builds and Cargo.lock are untouched.
+[workspace]
+
+[dependencies]
+anyhow = "1.0"
+clap = { version = "4.5", features = ["derive"] }
+cpal = "0.15"
+ringbuf = "0.4"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

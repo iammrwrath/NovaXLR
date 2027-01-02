@@ -29,8 +29,9 @@ lazy_static! {
 
 pub fn perform_platform_preflight() -> Result<()> {
     if !locate_goxlr_driver() {
-        error!("Driver not found, Failing Preflight.");
-        bail!("The GoXLR Driver was not found, please install it and try again.");
+        warn!(
+            "Official GoXLR TUSBAudio driver not found; continuing with WinUSB/libusb + UAC2 fallback."
+        );
     }
 
     if get_official_app_count() > 0 {

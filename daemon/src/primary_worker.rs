@@ -254,13 +254,19 @@ pub async fn spawn_usb_handler(
                             devices.insert(serial.clone(), device);
                             change_found = true;
 
-                            // Get the Driver Type and Details again as Theysecon does not show the driver
-                            // version when no device is connected..
-                            if driver_interface.version.is_none() {
-                                let (_, version) = get_version();
-                                if let Some(version) = version {
-                                    debug!("Driver Version found, updating.. {}", version);
-                                    driver_interface.version = Some(version);
+                            // Refresh the Driver Type and Details in case the device was bound
+                            // to WinUSB/libusb or Thesycon only reports its version once attached.
+                            let (interface, version) = get_version();
+                            if driver_interface.interface != interface
+                                || (driver_interface.version.is_none() && version.is_some())
+                            {
+                                debug!(
+                                    "Driver Interface updated: {:?} ({:?})",
+                                    interface, version
+                                );
+                                driver_interface.interface = interface;
+                                if version.is_some() {
+                                    driver_interface.version = version;
                                 }
                             }
                         }
