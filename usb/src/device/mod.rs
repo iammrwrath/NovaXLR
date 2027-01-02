@@ -21,7 +21,7 @@ cfg_if::cfg_if! {
         }
 
         pub fn get_version() -> (DriverInterface, Option<VersionNumber>) {
-            if prefer_libusb() {
+            if prefer_libusb() || !tusb::tusbaudio::is_driver_installed() {
                 return libusb::device::get_interface_version();
             }
             let tusb_ver = tusb::device::get_interface_version();
@@ -33,7 +33,7 @@ cfg_if::cfg_if! {
         }
 
         pub fn find_devices() -> Vec<GoXLRDevice> {
-            if prefer_libusb() {
+            if prefer_libusb() || !tusb::tusbaudio::is_driver_installed() {
                 return libusb::device::find_devices();
             }
             let tusb_devices = tusb::device::find_devices();

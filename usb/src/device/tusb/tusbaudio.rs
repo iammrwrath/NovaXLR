@@ -68,6 +68,10 @@ lazy_static! {
     pub static ref TUSB_INTERFACE: TUSBAudio<'static> = TUSBAudio::new().expect("Unable to Parse GoXLR API Driver");
 }
 
+pub(crate) fn is_driver_installed() -> bool {
+    PathBuf::from(locate_library()).exists()
+}
+
 fn locate_library() -> String {
     let regpath = "CLSID\\{024D0372-641F-4B7B-8140-F4DFE458C982}\\InprocServer32\\";
     let classes_root = RegKey::predef(HKEY_CLASSES_ROOT);

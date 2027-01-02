@@ -1,2 +1,2 @@
 pub mod device;
-mod tusbaudio;
+pub(crate) mod tusbaudio;
