@@ -131,7 +131,17 @@ pub fn run_playback_bridge(
         return Ok(());
     }
 
+    if pair_mappings.is_empty() {
+        return Err(anyhow!(
+            "No channel mappings provided. Pass at least one `--map pair=device` or `--config <file>`."
+        ));
+    }
+
     let out_channels = out_cfg.channels() as usize;
+    if out_channels == 0 {
+        return Err(anyhow!("Target output device '{out_name}' reports 0 channels"));
+    }
+    let out_sample_rate = out_cfg.sample_rate().0;
     let stream_cfg: cpal::StreamConfig = out_cfg.into();
 
     let mut input_streams = Vec::new();
@@ -150,6 +160,19 @@ pub fn run_playback_bridge(
         let in_name = in_dev.name().unwrap_or_else(|_| "Unknown".to_string());
         let in_cfg = in_dev.default_input_config()?;
         let in_ch = in_cfg.channels() as usize;
+        if in_ch == 0 {
+            return Err(anyhow!("Input device '{in_name}' reports 0 channels"));
+        }
+        if in_cfg.sample_rate().0 != out_sample_rate {
+            println!(
+                "[bridge] WARNING: Sample rate mismatch for {} ('{}' is {} Hz, target is {} Hz). Set both to {} Hz in Windows Sound settings to avoid drift.",
+                pair.name(),
+                in_name,
+                in_cfg.sample_rate().0,
+                out_sample_rate,
+                out_sample_rate
+            );
+        }
 
         println!(
             "[bridge] Mapping {} (ch {:?}) <- '{}' ({} ch @ {} Hz)",
@@ -273,7 +296,17 @@ pub fn run_capture_bridge(
         return Ok(());
     }
 
+    if pair_mappings.is_empty() {
+        return Err(anyhow!(
+            "No capture channel mappings provided. Pass at least one `--map pair=device` or `--config <file>`."
+        ));
+    }
+
     let in_channels = in_cfg.channels() as usize;
+    if in_channels == 0 {
+        return Err(anyhow!("Source input device '{in_name}' reports 0 channels"));
+    }
+    let in_sample_rate = in_cfg.sample_rate().0;
     let in_stream_cfg: cpal::StreamConfig = in_cfg.into();
 
     let mut output_streams = Vec::new();
@@ -292,6 +325,19 @@ pub fn run_capture_bridge(
         let out_name = out_dev.name().unwrap_or_else(|_| "Unknown".to_string());
         let out_cfg = out_dev.default_output_config()?;
         let out_ch = out_cfg.channels() as usize;
+        if out_ch == 0 {
+            return Err(anyhow!("Output device '{out_name}' reports 0 channels"));
+        }
+        if out_cfg.sample_rate().0 != in_sample_rate {
+            println!(
+                "[capture-bridge] WARNING: Sample rate mismatch for {} ('{}' is {} Hz, source is {} Hz). Set both to {} Hz in Windows Sound settings to avoid drift.",
+                pair.name(),
+                out_name,
+                out_cfg.sample_rate().0,
+                in_sample_rate,
+                in_sample_rate
+            );
+        }
 
         println!(
             "[capture-bridge] Routing {} (ch {:?}) -> '{}' ({} ch @ {} Hz)",
