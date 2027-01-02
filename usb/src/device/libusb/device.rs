@@ -216,8 +216,12 @@ impl AttachGoXLR for GoXLRUSB {
             debug!("Activating Audio...");
             goxlr.write_class_control(1, 0x0100, 0x2900, &[0x80, 0xbb, 0x00, 0x00])?;
 
-            // Reset the device, so ALSA can pick it up again..
-            goxlr.handle.reset()?;
+            // Reset the device, so ALSA can pick it up again (WinUSB returns NotSupported)..
+            if let Err(err) = goxlr.handle.reset()
+                && err != rusb::Error::NotSupported
+            {
+                return Err(err.into());
+            }
 
             // Now release the interface, so ALSA doesn't catch it mid reset..
             goxlr.handle.release_interface(0)?;

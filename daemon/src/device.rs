@@ -1334,7 +1334,10 @@ impl<'a> Device<'a> {
             SamplePlaybackMode::PlayStop
             | SamplePlaybackMode::PlayFade
             | SamplePlaybackMode::Loop => {
-                let audio_handler = self.audio_handler.as_mut().unwrap();
+                let Some(audio_handler) = self.audio_handler.as_mut() else {
+                    warn!("Audio handler unavailable; ignoring sampler playback toggle.");
+                    return Ok(());
+                };
                 // In these cases, we may be required to stop playback.
                 if audio_handler.is_sample_playing(sample_bank, button)
                     && !audio_handler.is_sample_stopping(sample_bank, button)
