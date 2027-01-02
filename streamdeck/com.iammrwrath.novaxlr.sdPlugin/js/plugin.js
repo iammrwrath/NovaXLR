@@ -528,7 +528,7 @@ function updateActionUI(context) {
 // Stream Deck API Wrappers
 // -------------------------------------------------------------
 function setTitle(context, title) {
-  if (!websocket) return;
+  if (!websocket || websocket.readyState !== WebSocket.OPEN) return;
   websocket.send(JSON.stringify({
     event: "setTitle",
     context: context,
@@ -540,7 +540,7 @@ function setTitle(context, title) {
 }
 
 function setState(context, state) {
-  if (!websocket) return;
+  if (!websocket || websocket.readyState !== WebSocket.OPEN) return;
   websocket.send(JSON.stringify({
     event: "setState",
     context: context,
@@ -551,7 +551,7 @@ function setState(context, state) {
 }
 
 function showAlert(context) {
-  if (!websocket) return;
+  if (!websocket || websocket.readyState !== WebSocket.OPEN) return;
   websocket.send(JSON.stringify({
     event: "showAlert",
     context: context
@@ -559,7 +559,7 @@ function showAlert(context) {
 }
 
 function showOk(context) {
-  if (!websocket) return;
+  if (!websocket || websocket.readyState !== WebSocket.OPEN) return;
   websocket.send(JSON.stringify({
     event: "showOk",
     context: context
@@ -567,7 +567,7 @@ function showOk(context) {
 }
 
 function sendToPropertyInspector(context, payload) {
-  if (!websocket) return;
+  if (!websocket || websocket.readyState !== WebSocket.OPEN) return;
   websocket.send(JSON.stringify({
     event: "sendToPropertyInspector",
     context: context,

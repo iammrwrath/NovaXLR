@@ -178,13 +178,23 @@ async fn websocket(
 
         let close_reason = loop {
             tokio::select! {
-                Ok(patch) = broadcast_rx.recv() => {
-                    let message = WsResponse(WebsocketResponse {
-                        id: u64::MAX,
-                        data: DaemonResponse::Patch(patch.data),
-                    });
-                    if let Err(e) = send_response(message, &mut session).await {
-                        break e;
+                res = broadcast_rx.recv() => {
+                    match res {
+                        Ok(patch) => {
+                            let message = WsResponse(WebsocketResponse {
+                                id: u64::MAX,
+                                data: DaemonResponse::Patch(patch.data),
+                            });
+                            if let Err(e) = send_response(message, &mut session).await {
+                                break e;
+                            }
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
+                            warn!("WebSocket broadcast receiver lagged by {} messages", skipped);
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => {
+                            break None;
+                        }
                     }
                 }
                 Some(Ok(msg)) = msg_stream.next() => {
@@ -346,10 +356,10 @@ async fn execute_command(
     request: web::Json<DaemonRequest>,
     app_data: Data<RwLock<AppData>>,
 ) -> HttpResponse {
-    let mut data = app_data.write().await;
+    let mut usb_tx = app_data.read().await.usb_tx.clone();
 
     // Errors propagate weirdly in the javascript world, so send all as OK, and handle there.
-    match handle_packet(request.0, &mut data.usb_tx).await {
+    match handle_packet(request.0, &mut usb_tx).await {
         Ok(result) => HttpResponse::Ok().json(result),
         Err(error) => HttpResponse::Ok().json(DaemonResponse::Error(error.to_string())),
     }
@@ -403,11 +413,11 @@ async fn get_scribble(
     let final_height = 64;
 
     // Now we need to grab the DaemonResponse to get the layout of the scribble
-    let mut data = app_data.write().await;
+    let mut usb_tx = app_data.read().await.usb_tx.clone();
     let request = DaemonRequest::GetStatus;
 
     // Pull out the scribble configuration from the Daemon Status
-    let scribble = handle_packet(request, &mut data.usb_tx)
+    let scribble = handle_packet(request, &mut usb_tx)
         .await
         .ok()
         .and_then(|response| match response {
@@ -422,6 +432,7 @@ async fn get_scribble(
         return HttpResponse::NotFound().finish();
     }
 
+    let mut data = app_data.write().await;
     let state = &data.scribble_state[fader];
     if state.scribble_config == scribble && state.png_data.is_some() {
         // If we already have the PNG data, return it.
@@ -804,10 +815,10 @@ async fn default(req: HttpRequest) -> HttpResponse {
 }
 
 async fn get_status(app_data: Data<RwLock<AppData>>) -> Result<DaemonStatus> {
-    let mut data = app_data.write().await;
+    let mut usb_tx = app_data.read().await.usb_tx.clone();
     let request = DaemonRequest::GetStatus;
 
-    let result = handle_packet(request, &mut data.usb_tx).await?;
+    let result = handle_packet(request, &mut usb_tx).await?;
     match result {
         DaemonResponse::Status(status) => Ok(status),
         _ => Err(anyhow!("Unexpected Daemon Status Result: {:?}", result)),
