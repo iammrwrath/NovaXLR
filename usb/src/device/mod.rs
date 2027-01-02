@@ -14,6 +14,10 @@ cfg_if::cfg_if! {
         mod tusb;
         mod libusb;
 
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        static USING_LIBUSB: AtomicBool = AtomicBool::new(false);
+
         fn prefer_libusb() -> bool {
             std::env::var("NOVAXLR_USB_BACKEND")
                 .map(|v| v.eq_ignore_ascii_case("libusb") || v.eq_ignore_ascii_case("winusb"))
@@ -21,7 +25,10 @@ cfg_if::cfg_if! {
         }
 
         pub fn get_version() -> (DriverInterface, Option<VersionNumber>) {
-            if prefer_libusb() || !tusb::tusbaudio::is_driver_installed() {
+            if prefer_libusb()
+                || USING_LIBUSB.load(Ordering::Relaxed)
+                || !tusb::tusbaudio::is_driver_installed()
+            {
                 return libusb::device::get_interface_version();
             }
             let tusb_ver = tusb::device::get_interface_version();
@@ -34,13 +41,19 @@ cfg_if::cfg_if! {
 
         pub fn find_devices() -> Vec<GoXLRDevice> {
             if prefer_libusb() || !tusb::tusbaudio::is_driver_installed() {
+                USING_LIBUSB.store(true, Ordering::Relaxed);
                 return libusb::device::find_devices();
             }
             let tusb_devices = tusb::device::find_devices();
             if !tusb_devices.is_empty() {
+                USING_LIBUSB.store(false, Ordering::Relaxed);
                 return tusb_devices;
             }
-            libusb::device::find_devices()
+            let libusb_devices = libusb::device::find_devices();
+            if !libusb_devices.is_empty() {
+                USING_LIBUSB.store(true, Ordering::Relaxed);
+            }
+            libusb_devices
         }
 
         pub fn from_device(
