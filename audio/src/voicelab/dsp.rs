@@ -1,5 +1,7 @@
+use rustfft::{Fft, FftPlanner, num_complex::Complex};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::{PI, TAU};
+use std::sync::Arc;
 
 #[inline]
 fn sanitize_sample(x: f32) -> f32 {
@@ -33,23 +35,29 @@ impl Default for PitchShifterParams {
     }
 }
 
-/// Dual-tap crossfaded delay-line pitch shifter (zero runtime allocations).
+/// WSOLA (Waveform Similarity Overlap-Add) pitch shifter with Catmull-Rom cubic interpolation
+/// (zero runtime allocations). Aligns incoming grain phase via cross-correlation to eliminate
+/// metallic comb-filtering and warble on vocals.
 pub struct PitchShifter {
     buffer: Vec<f32>,
     write_idx: usize,
     phase: f32,
+    offset_a: f32,
+    offset_b: f32,
     sample_rate: f32,
 }
 
 impl PitchShifter {
     pub fn new(sample_rate: f32) -> Self {
         let sr = sample_rate.max(8000.0);
-        // ~90ms buffer for smooth pitch-shifting grains
-        let len = ((sr * 0.09).ceil() as usize).max(256);
+        // ~110ms buffer to accommodate 45ms grains + ±6ms WSOLA alignment search
+        let len = ((sr * 0.11).ceil() as usize).max(512);
         Self {
             buffer: vec![0.0; len],
             write_idx: 0,
             phase: 0.0,
+            offset_a: 0.0,
+            offset_b: 0.0,
             sample_rate: sr,
         }
     }
@@ -58,21 +66,81 @@ impl PitchShifter {
         self.buffer.fill(0.0);
         self.write_idx = 0;
         self.phase = 0.0;
+        self.offset_a = 0.0;
+        self.offset_b = 0.0;
     }
 
-    fn read_fractional(&self, delay_samples: f32) -> f32 {
+    #[inline]
+    fn sample_at(&self, delay_samples: usize) -> f32 {
         let len = self.buffer.len();
-        let clamped_delay = delay_samples.clamp(1.0, (len - 2) as f32);
+        let d = delay_samples.min(len - 1);
+        let idx = (self.write_idx + len - d) % len;
+        self.buffer[idx]
+    }
+
+    /// 4-point Catmull-Rom cubic interpolation for clean high-frequency pitch shifting.
+    fn read_cubic(&self, delay_samples: f32) -> f32 {
+        let len = self.buffer.len();
+        let clamped_delay = delay_samples.clamp(2.0, (len - 3) as f32);
         let read_pos = (self.write_idx as f32) - clamped_delay;
         let wrapped = if read_pos < 0.0 {
             read_pos + len as f32
         } else {
             read_pos
         };
-        let i0 = (wrapped.floor() as usize) % len;
-        let i1 = (i0 + 1) % len;
-        let frac = wrapped - wrapped.floor();
-        lerp(self.buffer[i0], self.buffer[i1], frac)
+        let i1 = (wrapped.floor() as usize) % len;
+        let i0 = (i1 + len - 1) % len;
+        let i2 = (i1 + 1) % len;
+        let i3 = (i1 + 2) % len;
+        let t = wrapped - wrapped.floor();
+
+        let y0 = self.buffer[i0];
+        let y1 = self.buffer[i1];
+        let y2 = self.buffer[i2];
+        let y3 = self.buffer[i3];
+
+        let c0 = y1;
+        let c1 = 0.5 * (y2 - y0);
+        let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+        let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+        sanitize_sample(((c3 * t + c2) * t + c1) * t + c0)
+    }
+
+    /// Finds the small lag offset (±search_range) that best phase-aligns a new grain at
+    /// `base_delay` with the currently audible grain at `ref_delay`.
+    fn find_wsola_offset(&self, base_delay: f32, ref_delay: f32) -> f32 {
+        let max_lag = ((self.sample_rate * 0.0055) as isize).clamp(8, 264);
+        let step = (max_lag / 24).max(1);
+        let corr_len: usize = 32;
+        let len = self.buffer.len() as isize;
+        let base = base_delay as isize;
+        let ref_d = (ref_delay as isize).max(0) as usize;
+
+        let mut best_lag: isize = 0;
+        let mut best_score = f32::NEG_INFINITY;
+
+        let mut lag = -max_lag;
+        while lag <= max_lag {
+            let cand = base + lag;
+            if cand >= (corr_len as isize + 2) && cand < (len - 3) {
+                let mut dot = 0.0_f32;
+                let mut energy = 1e-6_f32;
+                for k in (0..corr_len).step_by(2) {
+                    let s_ref = self.sample_at(ref_d.saturating_add(k));
+                    let s_cand = self.sample_at((cand as usize).saturating_add(k));
+                    dot += s_ref * s_cand;
+                    energy += s_cand * s_cand;
+                }
+                let score = dot / energy.sqrt();
+                if score > best_score {
+                    best_score = score;
+                    best_lag = lag;
+                }
+            }
+            lag += step;
+        }
+
+        best_lag as f32
     }
 
     pub fn process(&mut self, input: f32, params: &PitchShifterParams) -> f32 {
@@ -86,21 +154,39 @@ impl PitchShifter {
 
         let semitones = params.semitones.clamp(-12.0, 12.0);
         let ratio = 2.0_f32.powf(semitones / 12.0);
-        let window_samples = (self.sample_rate * 0.045).clamp(128.0, (len - 4) as f32);
+        let window_samples = (self.sample_rate * 0.042).clamp(128.0, (len - 560).max(128) as f32);
         let phase_inc = (1.0 - ratio) / window_samples;
+
+        let prev_phase = self.phase;
+        let prev_phase_b = (prev_phase + 0.5).rem_euclid(1.0);
 
         self.phase = (self.phase + phase_inc).rem_euclid(1.0);
         let phase_b = (self.phase + 0.5).rem_euclid(1.0);
 
-        let delay_a = 1.0 + self.phase * window_samples;
-        let delay_b = 1.0 + phase_b * window_samples;
+        let base_margin = (self.sample_rate * 0.006).clamp(16.0, 300.0);
+
+        // Re-align grain A when its Hann window crosses zero (phase wraps)
+        if (prev_phase - self.phase).abs() > 0.5 {
+            let base_a = base_margin + self.phase * window_samples;
+            let ref_b = base_margin + phase_b * window_samples + self.offset_b;
+            self.offset_a = self.find_wsola_offset(base_a, ref_b);
+        }
+        // Re-align grain B when its Hann window crosses zero
+        if (prev_phase_b - phase_b).abs() > 0.5 {
+            let base_b = base_margin + phase_b * window_samples;
+            let ref_a = base_margin + self.phase * window_samples + self.offset_a;
+            self.offset_b = self.find_wsola_offset(base_b, ref_a);
+        }
+
+        let delay_a = base_margin + self.phase * window_samples + self.offset_a;
+        let delay_b = base_margin + phase_b * window_samples + self.offset_b;
 
         let win_a = 0.5 - 0.5 * (TAU * self.phase).cos();
         let win_b = 0.5 - 0.5 * (TAU * phase_b).cos();
 
-        // Dual Hann-windowed crossfade on shifted grains loses ~2-3 dB RMS; compensate gently.
+        // Dual Hann-windowed crossfade on shifted grains loses ~2 dB RMS; compensate gently.
         let wet =
-            (self.read_fractional(delay_a) * win_a + self.read_fractional(delay_b) * win_b) * 1.25;
+            (self.read_cubic(delay_a) * win_a + self.read_cubic(delay_b) * win_b) * 1.22;
         self.write_idx = (self.write_idx + 1) % len;
 
         let mix = params.mix.clamp(0.0, 1.0);
@@ -256,6 +342,59 @@ impl Biquad {
         self.a2 = (1.0 - alpha) / a0;
     }
 
+    fn set_low_shelf(&mut self, sample_rate: f32, freq_hz: f32, gain_db: f32) {
+        let nyquist = sample_rate * 0.49;
+        let f = freq_hz.clamp(20.0, nyquist.max(20.0));
+        let a = 10.0_f32.powf(gain_db.clamp(-18.0, 18.0) / 40.0);
+        let w0 = TAU * f / sample_rate;
+        let cos_w0 = w0.cos();
+        let sin_w0 = w0.sin();
+        let alpha = sin_w0 * 0.5 * std::f32::consts::SQRT_2;
+        let two_sqrt_a_alpha = 2.0 * a.sqrt() * alpha;
+        let a0 = ((a + 1.0) + (a - 1.0) * cos_w0 + two_sqrt_a_alpha).max(1e-6);
+
+        self.b0 = (a * ((a + 1.0) - (a - 1.0) * cos_w0 + two_sqrt_a_alpha)) / a0;
+        self.b1 = (2.0 * a * ((a - 1.0) - (a + 1.0) * cos_w0)) / a0;
+        self.b2 = (a * ((a + 1.0) - (a - 1.0) * cos_w0 - two_sqrt_a_alpha)) / a0;
+        self.a1 = (-2.0 * ((a - 1.0) + (a + 1.0) * cos_w0)) / a0;
+        self.a2 = ((a + 1.0) + (a - 1.0) * cos_w0 - two_sqrt_a_alpha) / a0;
+    }
+
+    fn set_high_shelf(&mut self, sample_rate: f32, freq_hz: f32, gain_db: f32) {
+        let nyquist = sample_rate * 0.49;
+        let f = freq_hz.clamp(20.0, nyquist.max(20.0));
+        let a = 10.0_f32.powf(gain_db.clamp(-18.0, 18.0) / 40.0);
+        let w0 = TAU * f / sample_rate;
+        let cos_w0 = w0.cos();
+        let sin_w0 = w0.sin();
+        let alpha = sin_w0 * 0.5 * std::f32::consts::SQRT_2;
+        let two_sqrt_a_alpha = 2.0 * a.sqrt() * alpha;
+        let a0 = ((a + 1.0) - (a - 1.0) * cos_w0 + two_sqrt_a_alpha).max(1e-6);
+
+        self.b0 = (a * ((a + 1.0) + (a - 1.0) * cos_w0 + two_sqrt_a_alpha)) / a0;
+        self.b1 = (-2.0 * a * ((a - 1.0) + (a + 1.0) * cos_w0)) / a0;
+        self.b2 = (a * ((a + 1.0) + (a - 1.0) * cos_w0 - two_sqrt_a_alpha)) / a0;
+        self.a1 = (2.0 * ((a - 1.0) - (a + 1.0) * cos_w0)) / a0;
+        self.a2 = ((a + 1.0) - (a - 1.0) * cos_w0 - two_sqrt_a_alpha) / a0;
+    }
+
+    fn set_peaking(&mut self, sample_rate: f32, freq_hz: f32, q: f32, gain_db: f32) {
+        let nyquist = sample_rate * 0.49;
+        let f = freq_hz.clamp(20.0, nyquist.max(20.0));
+        let q = q.clamp(0.2, 12.0);
+        let a = 10.0_f32.powf(gain_db.clamp(-18.0, 18.0) / 40.0);
+        let w0 = TAU * f / sample_rate;
+        let cos_w0 = w0.cos();
+        let alpha = w0.sin() / (2.0 * q);
+        let a0 = (1.0 + alpha / a).max(1e-6);
+
+        self.b0 = (1.0 + alpha * a) / a0;
+        self.b1 = (-2.0 * cos_w0) / a0;
+        self.b2 = (1.0 - alpha * a) / a0;
+        self.a1 = (-2.0 * cos_w0) / a0;
+        self.a2 = (1.0 - alpha / a) / a0;
+    }
+
     #[inline]
     fn process(&mut self, input: f32) -> f32 {
         let out = self.b0 * input + self.z1;
@@ -265,7 +404,7 @@ impl Biquad {
     }
 }
 
-/// Parameters for the 8-band channel vocoder.
+/// Parameters for the 16-band channel vocoder.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct VocoderParams {
     pub enabled: bool,
@@ -283,16 +422,19 @@ impl Default for VocoderParams {
     }
 }
 
-const VOCODER_BANDS: usize = 8;
-const VOCODER_FREQS: [f32; VOCODER_BANDS] =
-    [150.0, 320.0, 560.0, 950.0, 1500.0, 2400.0, 3800.0, 5800.0];
+const VOCODER_BANDS: usize = 16;
+const VOCODER_FREQS: [f32; VOCODER_BANDS] = [
+    120.0, 175.0, 240.0, 320.0, 420.0, 550.0, 720.0, 940.0, 1220.0, 1580.0, 2050.0, 2650.0,
+    3400.0, 4350.0, 5500.0, 6800.0,
+];
 
-/// 8-band bandpass filterbank envelope follower modulating an internal sawtooth carrier.
+/// 16-band bandpass filterbank envelope follower modulating an internal sawtooth+sub carrier.
 pub struct Vocoder {
     mod_filters: [Biquad; VOCODER_BANDS],
     car_filters: [Biquad; VOCODER_BANDS],
     envelopes: [f32; VOCODER_BANDS],
     carrier_phase: f32,
+    sub_phase: f32,
     sample_rate: f32,
     attack_coeff: f32,
     release_coeff: f32,
@@ -306,8 +448,8 @@ impl Vocoder {
 
         for i in 0..VOCODER_BANDS {
             let f = VOCODER_FREQS[i];
-            mod_filters[i].set_bandpass(sr, f, 2.8);
-            car_filters[i].set_bandpass(sr, f, 2.8);
+            mod_filters[i].set_bandpass(sr, f, 4.2);
+            car_filters[i].set_bandpass(sr, f, 4.2);
         }
 
         Self {
@@ -315,9 +457,10 @@ impl Vocoder {
             car_filters,
             envelopes: [0.0; VOCODER_BANDS],
             carrier_phase: 0.0,
+            sub_phase: 0.0,
             sample_rate: sr,
-            attack_coeff: (-1.0 / (0.005 * sr)).exp(),
-            release_coeff: (-1.0 / (0.040 * sr)).exp(),
+            attack_coeff: (-1.0 / (0.004 * sr)).exp(),
+            release_coeff: (-1.0 / (0.035 * sr)).exp(),
         }
     }
 
@@ -330,6 +473,7 @@ impl Vocoder {
         }
         self.envelopes.fill(0.0);
         self.carrier_phase = 0.0;
+        self.sub_phase = 0.0;
     }
 
     pub fn process(&mut self, input: f32, params: &VocoderParams) -> f32 {
@@ -339,8 +483,11 @@ impl Vocoder {
 
         let carrier_hz = params.carrier_hz.clamp(60.0, 400.0);
         self.carrier_phase = (self.carrier_phase + carrier_hz / self.sample_rate).rem_euclid(1.0);
-        // Band-limited-ish bipolar sawtooth + sub-octave square warmth
+        self.sub_phase = (self.sub_phase + (carrier_hz * 0.5) / self.sample_rate).rem_euclid(1.0);
+        // Bipolar sawtooth + subtle sub-octave warmth for fuller speech intelligibility
         let saw = 2.0 * self.carrier_phase - 1.0;
+        let sub = if self.sub_phase < 0.5 { 0.25 } else { -0.25 };
+        let carrier = saw + sub;
 
         let mut wet = 0.0;
         for i in 0..VOCODER_BANDS {
@@ -353,8 +500,8 @@ impl Vocoder {
             };
             self.envelopes[i] = sanitize_sample(coeff * env + (1.0 - coeff) * mod_band);
 
-            let car_band = self.car_filters[i].process(saw);
-            wet += car_band * (self.envelopes[i] * 14.0);
+            let car_band = self.car_filters[i].process(carrier);
+            wet += car_band * (self.envelopes[i] * 10.5);
         }
 
         lerp(input, wet, params.mix.clamp(0.0, 1.0))
@@ -881,6 +1028,597 @@ impl Reverb {
         }
 
         lerp(input, acc, params.mix.clamp(0.0, 1.0))
+    }
+}
+
+/// Parameters for the split-band vocal De-Esser (tames harsh 5-9 kHz sibilance).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct DeEsserParams {
+    pub enabled: bool,
+    pub freq_hz: f32,
+    pub threshold: f32,
+    pub amount: f32,
+}
+
+impl Default for DeEsserParams {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            freq_hz: 6800.0,
+            threshold: 0.06,
+            amount: 0.65,
+        }
+    }
+}
+
+/// Split-band dynamic sibilance reducer (zero runtime allocations).
+pub struct DeEsser {
+    sib_filter: Biquad,
+    env: f32,
+    sample_rate: f32,
+    last_freq_hz: f32,
+    attack_coeff: f32,
+    release_coeff: f32,
+}
+
+impl DeEsser {
+    pub fn new(sample_rate: f32) -> Self {
+        let sr = sample_rate.max(8000.0);
+        let mut sib_filter = Biquad::new();
+        sib_filter.set_bandpass(sr, 6800.0, 1.8);
+        Self {
+            sib_filter,
+            env: 0.0,
+            sample_rate: sr,
+            last_freq_hz: 6800.0,
+            attack_coeff: (-1.0 / (0.0015 * sr)).exp(),
+            release_coeff: (-1.0 / (0.035 * sr)).exp(),
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.sib_filter.reset();
+        self.env = 0.0;
+    }
+
+    pub fn process(&mut self, input: f32, params: &DeEsserParams) -> f32 {
+        if !params.enabled || params.amount <= 0.0 {
+            return input;
+        }
+        let freq = params.freq_hz.clamp(3500.0, 11000.0);
+        if (freq - self.last_freq_hz).abs() > 10.0 {
+            self.sib_filter.set_bandpass(self.sample_rate, freq, 1.8);
+            self.last_freq_hz = freq;
+        }
+
+        let sib = self.sib_filter.process(input);
+        let level = sib.abs();
+        let coeff = if level > self.env {
+            self.attack_coeff
+        } else {
+            self.release_coeff
+        };
+        self.env = sanitize_sample(coeff * self.env + (1.0 - coeff) * level);
+
+        let thresh = params.threshold.clamp(0.005, 0.5);
+        if self.env > thresh {
+            let excess = ((self.env - thresh) / self.env).clamp(0.0, 1.0);
+            let reduction = excess * params.amount.clamp(0.0, 0.9);
+            sanitize_sample(input - sib * reduction)
+        } else {
+            input
+        }
+    }
+}
+
+/// Parameters for the 3-band vocal post-FX EQ (bass warmth, mid presence, high air/de-harshing).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct VoiceEqParams {
+    pub enabled: bool,
+    pub low_gain_db: f32,
+    pub mid_gain_db: f32,
+    pub high_gain_db: f32,
+}
+
+impl Default for VoiceEqParams {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            low_gain_db: 0.0,
+            mid_gain_db: 0.0,
+            high_gain_db: 0.0,
+        }
+    }
+}
+
+/// 3-band RBJ biquad EQ (140 Hz low shelf, 1.4 kHz presence peak, 6.5 kHz high shelf).
+pub struct VoiceEq {
+    low_shelf: Biquad,
+    mid_peak: Biquad,
+    high_shelf: Biquad,
+    sample_rate: f32,
+    last_low_db: f32,
+    last_mid_db: f32,
+    last_high_db: f32,
+}
+
+impl VoiceEq {
+    pub fn new(sample_rate: f32) -> Self {
+        let sr = sample_rate.max(8000.0);
+        let mut eq = Self {
+            low_shelf: Biquad::new(),
+            mid_peak: Biquad::new(),
+            high_shelf: Biquad::new(),
+            sample_rate: sr,
+            last_low_db: 0.0,
+            last_mid_db: 0.0,
+            last_high_db: 0.0,
+        };
+        eq.low_shelf.set_low_shelf(sr, 140.0, 0.0);
+        eq.mid_peak.set_peaking(sr, 1400.0, 1.0, 0.0);
+        eq.high_shelf.set_high_shelf(sr, 6500.0, 0.0);
+        eq
+    }
+
+    pub fn reset(&mut self) {
+        self.low_shelf.reset();
+        self.mid_peak.reset();
+        self.high_shelf.reset();
+    }
+
+    pub fn process(&mut self, input: f32, params: &VoiceEqParams) -> f32 {
+        if !params.enabled {
+            return input;
+        }
+        let low = params.low_gain_db.clamp(-12.0, 12.0);
+        let mid = params.mid_gain_db.clamp(-12.0, 12.0);
+        let high = params.high_gain_db.clamp(-12.0, 12.0);
+
+        if (low - self.last_low_db).abs() > 0.05 {
+            self.low_shelf.set_low_shelf(self.sample_rate, 140.0, low);
+            self.last_low_db = low;
+        }
+        if (mid - self.last_mid_db).abs() > 0.05 {
+            self.mid_peak
+                .set_peaking(self.sample_rate, 1400.0, 1.0, mid);
+            self.last_mid_db = mid;
+        }
+        if (high - self.last_high_db).abs() > 0.05 {
+            self.high_shelf
+                .set_high_shelf(self.sample_rate, 6500.0, high);
+            self.last_high_db = high;
+        }
+
+        let mut x = input;
+        if low.abs() > 0.05 {
+            x = self.low_shelf.process(x);
+        }
+        if mid.abs() > 0.05 {
+            x = self.mid_peak.process(x);
+        }
+        if high.abs() > 0.05 {
+            x = self.high_shelf.process(x);
+        }
+        x
+    }
+}
+
+/// Parameters for the STFT Spectral Formant Shifter (vocal tract resonance shifting).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct FormantParams {
+    pub enabled: bool,
+    /// Formant shift in semitones (-8.0 = deeper/larger throat, +8.0 = brighter/smaller throat).
+    pub shift_semitones: f32,
+    pub mix: f32,
+}
+
+impl Default for FormantParams {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            shift_semitones: 0.0,
+            mix: 1.0,
+        }
+    }
+}
+
+const FORMANT_FFT_SIZE: usize = 512;
+const FORMANT_HOP_SIZE: usize = 128;
+
+/// Real-time STFT spectral-envelope formant shifter using `rustfft` (zero per-sample allocations).
+/// Extracts the smooth log-magnitude vocal tract envelope, warps it by `shift_semitones`, and
+/// preserves the fine harmonic excitation structure for clean gender/character voice shaping.
+pub struct FormantShifter {
+    fft_fwd: Arc<dyn Fft<f32>>,
+    fft_inv: Arc<dyn Fft<f32>>,
+    window: [f32; FORMANT_FFT_SIZE],
+    in_ring: [f32; FORMANT_FFT_SIZE],
+    out_ring: [f32; FORMANT_FFT_SIZE],
+    ring_pos: usize,
+    hop_counter: usize,
+    spectrum: Vec<Complex<f32>>,
+    scratch: Vec<Complex<f32>>,
+    log_mag: [f32; FORMANT_FFT_SIZE / 2 + 1],
+    env: [f32; FORMANT_FFT_SIZE / 2 + 1],
+}
+
+impl Default for FormantShifter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FormantShifter {
+    pub fn new() -> Self {
+        let mut planner = FftPlanner::<f32>::new();
+        let fft_fwd = planner.plan_fft_forward(FORMANT_FFT_SIZE);
+        let fft_inv = planner.plan_fft_inverse(FORMANT_FFT_SIZE);
+        let scratch_len = fft_fwd
+            .get_inplace_scratch_len()
+            .max(fft_inv.get_inplace_scratch_len());
+
+        let mut window = [0.0_f32; FORMANT_FFT_SIZE];
+        for (i, w) in window.iter_mut().enumerate() {
+            *w = 0.5 - 0.5 * (TAU * (i as f32) / (FORMANT_FFT_SIZE as f32)).cos();
+        }
+
+        Self {
+            fft_fwd,
+            fft_inv,
+            window,
+            in_ring: [0.0; FORMANT_FFT_SIZE],
+            out_ring: [0.0; FORMANT_FFT_SIZE],
+            ring_pos: 0,
+            hop_counter: 0,
+            spectrum: vec![Complex::new(0.0, 0.0); FORMANT_FFT_SIZE],
+            scratch: vec![Complex::new(0.0, 0.0); scratch_len],
+            log_mag: [0.0; FORMANT_FFT_SIZE / 2 + 1],
+            env: [0.0; FORMANT_FFT_SIZE / 2 + 1],
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.in_ring.fill(0.0);
+        self.out_ring.fill(0.0);
+        self.ring_pos = 0;
+        self.hop_counter = 0;
+    }
+
+    fn process_frame(&mut self, shift_semitones: f32) {
+        // 1. Copy windowed frame from circular input buffer
+        for i in 0..FORMANT_FFT_SIZE {
+            let idx = (self.ring_pos + i) % FORMANT_FFT_SIZE;
+            self.spectrum[i] = Complex::new(self.in_ring[idx] * self.window[i], 0.0);
+        }
+
+        // 2. Forward FFT
+        self.fft_fwd
+            .process_with_scratch(&mut self.spectrum, &mut self.scratch);
+
+        let bins = FORMANT_FFT_SIZE / 2 + 1;
+        for k in 0..bins {
+            let mag = self.spectrum[k].norm().max(1e-7);
+            self.log_mag[k] = mag.ln();
+        }
+
+        // 3. Smooth log-magnitude spectrum to estimate vocal-tract formant envelope
+        let smooth_radius: usize = 6;
+        for k in 0..bins {
+            let lo = k.saturating_sub(smooth_radius);
+            let hi = (k + smooth_radius).min(bins - 1);
+            let mut sum = 0.0_f32;
+            for j in lo..=hi {
+                sum += self.log_mag[j];
+            }
+            self.env[k] = sum / ((hi - lo + 1) as f32);
+        }
+
+        // 4. Warp formant envelope by ratio = 2^(semitones / 12)
+        let ratio = 2.0_f32.powf(shift_semitones.clamp(-8.0, 8.0) / 12.0);
+        for k in 1..(bins - 1) {
+            let src_bin = ((k as f32) / ratio).clamp(0.0, (bins - 1) as f32);
+            let b0 = src_bin.floor() as usize;
+            let b1 = (b0 + 1).min(bins - 1);
+            let frac = src_bin - (b0 as f32);
+            let warped_env = lerp(self.env[b0], self.env[b1], frac);
+            let gain = (warped_env - self.env[k]).clamp(-2.5, 2.5).exp();
+            self.spectrum[k] *= gain;
+            // Maintain Hermitian symmetry for real inverse FFT
+            self.spectrum[FORMANT_FFT_SIZE - k] = self.spectrum[k].conj();
+        }
+
+        // 5. Inverse FFT + overlap-add (75% overlap Hann window normalization = 1.5)
+        self.fft_inv
+            .process_with_scratch(&mut self.spectrum, &mut self.scratch);
+
+        let norm = 1.0 / ((FORMANT_FFT_SIZE as f32) * 1.5);
+        for i in 0..FORMANT_FFT_SIZE {
+            let idx = (self.ring_pos + i) % FORMANT_FFT_SIZE;
+            let sample = self.spectrum[i].re * norm * self.window[i];
+            self.out_ring[idx] = sanitize_sample(self.out_ring[idx] + sample);
+        }
+    }
+
+    pub fn process(&mut self, input: f32, params: &FormantParams) -> f32 {
+        if !params.enabled || params.mix <= 0.0 || params.shift_semitones.abs() < 0.05 {
+            return input;
+        }
+
+        self.in_ring[self.ring_pos] = input;
+        let wet = self.out_ring[self.ring_pos];
+        self.out_ring[self.ring_pos] = 0.0;
+
+        self.ring_pos = (self.ring_pos + 1) % FORMANT_FFT_SIZE;
+        self.hop_counter += 1;
+
+        if self.hop_counter >= FORMANT_HOP_SIZE {
+            self.hop_counter = 0;
+            self.process_frame(params.shift_semitones);
+        }
+
+        lerp(input, wet, params.mix.clamp(0.0, 1.0))
+    }
+}
+
+/// Built-in acoustic impulse response (IR) profiles for FFT Convolution Reverb.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum IrPreset {
+    #[default]
+    StudioRoom,
+    Cathedral,
+    MegaphoneHorn,
+    TelephoneHandset,
+}
+
+/// Parameters for the partitioned FFT Convolution Reverb (`VAudioNodeConvolverb`-style).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ConvolverbParams {
+    pub enabled: bool,
+    pub ir: IrPreset,
+    pub mix: f32,
+}
+
+impl Default for ConvolverbParams {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            ir: IrPreset::StudioRoom,
+            mix: 0.35,
+        }
+    }
+}
+
+const CONV_BLOCK_SIZE: usize = 256;
+const CONV_FFT_SIZE: usize = CONV_BLOCK_SIZE * 2;
+const CONV_NUM_PARTS: usize = 16; // 16 * 256 = 4096 samples (~85ms dense early/mid IR)
+
+/// Uniformly partitioned FFT overlap-add convolution reverb (zero per-sample allocations).
+pub struct ConvolutionReverb {
+    fft_fwd: Arc<dyn Fft<f32>>,
+    fft_inv: Arc<dyn Fft<f32>>,
+    ir_parts: Vec<Vec<Complex<f32>>>,
+    fdl: Vec<Vec<Complex<f32>>>,
+    fdl_pos: usize,
+    in_buf: [f32; CONV_BLOCK_SIZE],
+    out_buf: [f32; CONV_BLOCK_SIZE],
+    overlap: [f32; CONV_BLOCK_SIZE],
+    pos: usize,
+    work: Vec<Complex<f32>>,
+    acc: Vec<Complex<f32>>,
+    scratch: Vec<Complex<f32>>,
+    sample_rate: f32,
+    active_ir: IrPreset,
+}
+
+impl ConvolutionReverb {
+    pub fn new(sample_rate: f32) -> Self {
+        let mut planner = FftPlanner::<f32>::new();
+        let fft_fwd = planner.plan_fft_forward(CONV_FFT_SIZE);
+        let fft_inv = planner.plan_fft_inverse(CONV_FFT_SIZE);
+        let scratch_len = fft_fwd
+            .get_inplace_scratch_len()
+            .max(fft_inv.get_inplace_scratch_len());
+
+        let mut conv = Self {
+            fft_fwd,
+            fft_inv,
+            ir_parts: vec![vec![Complex::new(0.0, 0.0); CONV_FFT_SIZE]; CONV_NUM_PARTS],
+            fdl: vec![vec![Complex::new(0.0, 0.0); CONV_FFT_SIZE]; CONV_NUM_PARTS],
+            fdl_pos: 0,
+            in_buf: [0.0; CONV_BLOCK_SIZE],
+            out_buf: [0.0; CONV_BLOCK_SIZE],
+            overlap: [0.0; CONV_BLOCK_SIZE],
+            pos: 0,
+            work: vec![Complex::new(0.0, 0.0); CONV_FFT_SIZE],
+            acc: vec![Complex::new(0.0, 0.0); CONV_FFT_SIZE],
+            scratch: vec![Complex::new(0.0, 0.0); scratch_len],
+            sample_rate: sample_rate.max(8000.0),
+            active_ir: IrPreset::StudioRoom,
+        };
+        conv.load_ir(IrPreset::StudioRoom);
+        conv
+    }
+
+    pub fn reset(&mut self) {
+        for slot in &mut self.fdl {
+            slot.fill(Complex::new(0.0, 0.0));
+        }
+        self.fdl_pos = 0;
+        self.in_buf.fill(0.0);
+        self.out_buf.fill(0.0);
+        self.overlap.fill(0.0);
+        self.pos = 0;
+    }
+
+    /// Switches the active IR profile off the audio hot path (no-op if unchanged).
+    pub fn set_ir(&mut self, ir: IrPreset) {
+        if ir != self.active_ir {
+            self.load_ir(ir);
+            self.reset();
+        }
+    }
+
+    /// Synthesizes a deterministic, RMS-normalized impulse response for the selected acoustic space
+    /// and pre-computes its partitioned FFT spectra (called only on IR change, never per sample).
+    fn load_ir(&mut self, ir: IrPreset) {
+        self.active_ir = ir;
+        let total_len = CONV_BLOCK_SIZE * CONV_NUM_PARTS;
+        let mut ir_time = vec![0.0_f32; total_len];
+
+        // Deterministic xorshift32 noise for reproducible acoustic reflections
+        let mut rng: u32 = match ir {
+            IrPreset::StudioRoom => 0x1357_9BDF,
+            IrPreset::Cathedral => 0x2468_ACE1,
+            IrPreset::MegaphoneHorn => 0xCAFE_BABE,
+            IrPreset::TelephoneHandset => 0xDEAD_BEEF,
+        };
+        let mut next_noise = || -> f32 {
+            rng ^= rng << 13;
+            rng ^= rng >> 17;
+            rng ^= rng << 5;
+            ((rng as f32) / (u32::MAX as f32)) * 2.0 - 1.0
+        };
+
+        let mut lp_state = 0.0_f32;
+        let mut hp_state = 0.0_f32;
+        let mut hp_prev = 0.0_f32;
+
+        match ir {
+            IrPreset::StudioRoom => {
+                ir_time[0] = 0.65;
+                // Crisp early studio reflections
+                for &(ms, gain) in &[(4.5, 0.32), (9.0, -0.24), (14.5, 0.18), (22.0, -0.12)] {
+                    let idx = ((ms * 0.001 * self.sample_rate) as usize).min(total_len - 1);
+                    ir_time[idx] += gain;
+                }
+                let decay = -4.5 / (total_len as f32);
+                for (i, s) in ir_time.iter_mut().enumerate().skip(1) {
+                    let n = next_noise() * (decay * (i as f32)).exp() * 0.12;
+                    lp_state = 0.55 * lp_state + 0.45 * n;
+                    *s += lp_state;
+                }
+            }
+            IrPreset::Cathedral => {
+                ir_time[0] = 0.35;
+                for &(ms, gain) in &[
+                    (11.0, 0.38),
+                    (23.0, -0.32),
+                    (37.0, 0.28),
+                    (53.0, -0.24),
+                    (71.0, 0.20),
+                ] {
+                    let idx = ((ms * 0.001 * self.sample_rate) as usize).min(total_len - 1);
+                    ir_time[idx] += gain;
+                }
+                let decay = -2.2 / (total_len as f32);
+                for (i, s) in ir_time.iter_mut().enumerate().skip(1) {
+                    let n = next_noise() * (decay * (i as f32)).exp() * 0.22;
+                    lp_state = 0.72 * lp_state + 0.28 * n;
+                    *s += lp_state;
+                }
+            }
+            IrPreset::MegaphoneHorn => {
+                // Short resonant horn reflections (1.2 kHz - 2.8 kHz metallic body)
+                let horn_len = ((0.018 * self.sample_rate) as usize).min(total_len);
+                ir_time[0] = 0.55;
+                for (i, s) in ir_time.iter_mut().enumerate().take(horn_len).skip(1) {
+                    let t = i as f32 / self.sample_rate;
+                    let ring = (TAU * 1350.0 * t).sin() * 0.35 + (TAU * 2650.0 * t).sin() * 0.22;
+                    let env = (-180.0 * t).exp();
+                    let raw = (ring + next_noise() * 0.15) * env;
+                    // High-pass to keep horn crisp
+                    hp_state = 0.88 * (hp_state + raw - hp_prev);
+                    hp_prev = raw;
+                    *s += hp_state;
+                }
+            }
+            IrPreset::TelephoneHandset => {
+                let phone_len = ((0.010 * self.sample_rate) as usize).min(total_len);
+                ir_time[0] = 0.5;
+                for (i, s) in ir_time.iter_mut().enumerate().take(phone_len).skip(1) {
+                    let t = i as f32 / self.sample_rate;
+                    let ring = (TAU * 1100.0 * t).sin() * 0.30 + (TAU * 2100.0 * t).sin() * 0.18;
+                    let env = (-320.0 * t).exp();
+                    let raw = ring * env;
+                    hp_state = 0.82 * (hp_state + raw - hp_prev);
+                    hp_prev = raw;
+                    *s += hp_state;
+                }
+            }
+        }
+
+        // Normalize IR energy so convolution output stays level-matched
+        let energy: f32 = ir_time.iter().map(|&v| v * v).sum::<f32>().sqrt().max(1e-6);
+        let scale = 1.0 / energy;
+        for s in &mut ir_time {
+            *s *= scale;
+        }
+
+        // Partition IR into CONV_NUM_PARTS FFT blocks
+        for p in 0..CONV_NUM_PARTS {
+            let part = &mut self.ir_parts[p];
+            part.fill(Complex::new(0.0, 0.0));
+            let base = p * CONV_BLOCK_SIZE;
+            for i in 0..CONV_BLOCK_SIZE {
+                part[i] = Complex::new(ir_time[base + i], 0.0);
+            }
+            self.fft_fwd.process_with_scratch(part, &mut self.scratch);
+        }
+    }
+
+    fn process_block(&mut self) {
+        // 1. Zero-padded FFT of current input block into FDL slot
+        let slot = &mut self.fdl[self.fdl_pos];
+        for i in 0..CONV_BLOCK_SIZE {
+            slot[i] = Complex::new(self.in_buf[i], 0.0);
+            slot[CONV_BLOCK_SIZE + i] = Complex::new(0.0, 0.0);
+        }
+        self.fft_fwd.process_with_scratch(slot, &mut self.scratch);
+
+        // 2. Complex multiply-accumulate across all partitions
+        self.acc.fill(Complex::new(0.0, 0.0));
+        for p in 0..CONV_NUM_PARTS {
+            let fdl_idx = (self.fdl_pos + CONV_NUM_PARTS - p) % CONV_NUM_PARTS;
+            let x = &self.fdl[fdl_idx];
+            let h = &self.ir_parts[p];
+            for k in 0..CONV_FFT_SIZE {
+                self.acc[k] += x[k] * h[k];
+            }
+        }
+
+        // 3. Inverse FFT + overlap-add
+        self.work.copy_from_slice(&self.acc);
+        self.fft_inv
+            .process_with_scratch(&mut self.work, &mut self.scratch);
+
+        let norm = 1.0 / (CONV_FFT_SIZE as f32);
+        for i in 0..CONV_BLOCK_SIZE {
+            self.out_buf[i] = sanitize_sample(self.work[i].re * norm + self.overlap[i]);
+            self.overlap[i] = sanitize_sample(self.work[CONV_BLOCK_SIZE + i].re * norm);
+        }
+
+        self.fdl_pos = (self.fdl_pos + 1) % CONV_NUM_PARTS;
+    }
+
+    pub fn process(&mut self, input: f32, params: &ConvolverbParams) -> f32 {
+        if !params.enabled || params.mix <= 0.0 {
+            return input;
+        }
+        if params.ir != self.active_ir {
+            self.load_ir(params.ir);
+            self.reset();
+        }
+
+        self.in_buf[self.pos] = input;
+        let wet = self.out_buf[self.pos];
+        self.pos += 1;
+
+        if self.pos >= CONV_BLOCK_SIZE {
+            self.pos = 0;
+            self.process_block();
+        }
+
+        lerp(input, wet, params.mix.clamp(0.0, 1.0))
     }
 }
 

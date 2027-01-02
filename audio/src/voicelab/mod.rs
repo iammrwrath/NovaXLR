@@ -6,9 +6,11 @@ use nnnoiseless::DenoiseState;
 use serde::{Deserialize, Serialize};
 
 use self::dsp::{
-    Bitcrusher, BitcrusherParams, DeviceFilter, DeviceFilterParams, Distortion, DistortionParams,
-    EchoDelay, EchoDelayParams, Modulation, ModulationParams, PitchShifter, PitchShifterParams,
+    Bitcrusher, BitcrusherParams, ConvolutionReverb, ConvolverbParams, DeEsser, DeEsserParams,
+    DeviceFilter, DeviceFilterParams, Distortion, DistortionParams, EchoDelay, EchoDelayParams,
+    FormantParams, FormantShifter, Modulation, ModulationParams, PitchShifter, PitchShifterParams,
     Reverb, ReverbParams, RingModParams, RingModulator, SoftLimiter, Vocoder, VocoderParams,
+    VoiceEq, VoiceEqParams,
 };
 use self::presets::{VoiceLabPreset, builtin_presets};
 
@@ -26,6 +28,14 @@ pub struct VoiceLabParams {
     pub modulation: ModulationParams,
     pub echo: EchoDelayParams,
     pub reverb: ReverbParams,
+    #[serde(default)]
+    pub de_esser: DeEsserParams,
+    #[serde(default)]
+    pub eq: VoiceEqParams,
+    #[serde(default)]
+    pub formant: FormantParams,
+    #[serde(default)]
+    pub convolverb: ConvolverbParams,
 }
 
 impl Default for VoiceLabParams {
@@ -42,6 +52,10 @@ impl Default for VoiceLabParams {
             modulation: ModulationParams::default(),
             echo: EchoDelayParams::default(),
             reverb: ReverbParams::default(),
+            de_esser: DeEsserParams::default(),
+            eq: VoiceEqParams::default(),
+            formant: FormantParams::default(),
+            convolverb: ConvolverbParams::default(),
         }
     }
 }
@@ -86,6 +100,15 @@ impl VoiceLabParams {
         p.reverb.room_size = sanitize_f32(p.reverb.room_size, 0.5, 0.0, 1.0);
         p.reverb.damping = sanitize_f32(p.reverb.damping, 0.5, 0.0, 1.0);
         p.reverb.mix = sanitize_f32(p.reverb.mix, 0.3, 0.0, 1.0);
+        p.de_esser.freq_hz = sanitize_f32(p.de_esser.freq_hz, 6800.0, 3500.0, 11000.0);
+        p.de_esser.threshold = sanitize_f32(p.de_esser.threshold, 0.06, 0.005, 0.5);
+        p.de_esser.amount = sanitize_f32(p.de_esser.amount, 0.65, 0.0, 0.9);
+        p.eq.low_gain_db = sanitize_f32(p.eq.low_gain_db, 0.0, -12.0, 12.0);
+        p.eq.mid_gain_db = sanitize_f32(p.eq.mid_gain_db, 0.0, -12.0, 12.0);
+        p.eq.high_gain_db = sanitize_f32(p.eq.high_gain_db, 0.0, -12.0, 12.0);
+        p.formant.shift_semitones = sanitize_f32(p.formant.shift_semitones, 0.0, -8.0, 8.0);
+        p.formant.mix = sanitize_f32(p.formant.mix, 1.0, 0.0, 1.0);
+        p.convolverb.mix = sanitize_f32(p.convolverb.mix, 0.35, 0.0, 1.0);
         p
     }
 }
@@ -157,6 +180,10 @@ pub struct VoiceLabProcessor {
     modulation: Modulation,
     echo: EchoDelay,
     reverb: Reverb,
+    de_esser: DeEsser,
+    eq: VoiceEq,
+    formant: FormantShifter,
+    convolverb: ConvolutionReverb,
     limiter: SoftLimiter,
     dry_rms_sq: f32,
     wet_rms_sq: f32,
@@ -192,6 +219,10 @@ impl VoiceLabProcessor {
             modulation: Modulation::new(sr),
             echo: EchoDelay::new(sr),
             reverb: Reverb::new(sr),
+            de_esser: DeEsser::new(sr),
+            eq: VoiceEq::new(sr),
+            formant: FormantShifter::new(),
+            convolverb: ConvolutionReverb::new(sr),
             limiter: SoftLimiter::new(0.95),
             dry_rms_sq: 0.0,
             wet_rms_sq: 0.0,
@@ -209,6 +240,7 @@ impl VoiceLabProcessor {
     pub fn set_params(&mut self, params: VoiceLabParams) {
         let sanitized = params.sanitized();
         if self.params != sanitized {
+            self.convolverb.set_ir(sanitized.convolverb.ir);
             self.params = sanitized;
             self.reset_fx();
         }
@@ -225,6 +257,10 @@ impl VoiceLabProcessor {
         self.modulation.reset();
         self.echo.reset();
         self.reverb.reset();
+        self.de_esser.reset();
+        self.eq.reset();
+        self.formant.reset();
+        self.convolverb.reset();
         self.dry_rms_sq = 0.0;
         self.wet_rms_sq = 0.0;
         self.norm_gain = 1.0;
@@ -267,7 +303,9 @@ impl VoiceLabProcessor {
         };
 
         let mut x = clean_voice;
+        x = self.de_esser.process(x, &self.params.de_esser);
         x = self.pitch.process(x, &self.params.pitch);
+        x = self.formant.process(x, &self.params.formant);
         x = self.vocoder.process(x, &self.params.vocoder);
         x = self.ring_mod.process(x, &self.params.ring_mod);
         x = self.distortion.process(x, &self.params.distortion);
@@ -276,6 +314,8 @@ impl VoiceLabProcessor {
         x = self.modulation.process(x, &self.params.modulation);
         x = self.echo.process(x, &self.params.echo);
         x = self.reverb.process(x, &self.params.reverb);
+        x = self.convolverb.process(x, &self.params.convolverb);
+        x = self.eq.process(x, &self.params.eq);
 
         let raw_wet = if x.is_finite() { x } else { 0.0 };
 
@@ -348,7 +388,7 @@ mod tests {
     #[test]
     fn all_builtin_presets_produce_finite_bounded_output() {
         let presets = builtin_presets();
-        assert_eq!(presets.len(), 16);
+        assert_eq!(presets.len(), 20);
 
         let input = sine_wave(1024, 220.0, 48000.0);
         for preset in presets {

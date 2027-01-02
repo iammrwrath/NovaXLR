@@ -2,8 +2,9 @@ use serde::{Deserialize, Serialize};
 
 use super::VoiceLabParams;
 use super::dsp::{
-    BitcrusherParams, DeviceFilterParams, DistortionMode, DistortionParams, EchoDelayParams,
-    ModulationParams, PitchShifterParams, ReverbParams, RingModParams, RingWaveform, VocoderParams,
+    BitcrusherParams, ConvolverbParams, DeEsserParams, DeviceFilterParams, DistortionMode,
+    DistortionParams, EchoDelayParams, FormantParams, IrPreset, ModulationParams,
+    PitchShifterParams, ReverbParams, RingModParams, RingWaveform, VocoderParams, VoiceEqParams,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -15,7 +16,7 @@ pub struct VoiceLabPreset {
     pub params: VoiceLabParams,
 }
 
-/// Returns the 16 built-in NovaXLR VoiceLab DSP presets.
+/// Returns the 20 built-in NovaXLR VoiceLab DSP presets.
 pub fn builtin_presets() -> Vec<VoiceLabPreset> {
     vec![
         VoiceLabPreset {
@@ -29,14 +30,27 @@ pub fn builtin_presets() -> Vec<VoiceLabPreset> {
             id: "chipmunk".to_string(),
             name: "Chipmunk".to_string(),
             category: "Characters".to_string(),
-            description: "High-pitched +8 semitone cartoon voice.".to_string(),
+            description: "High-pitched +8 semitone cartoon voice with clean sibilance control."
+                .to_string(),
             params: VoiceLabParams {
                 enabled: true,
                 dry_wet: 1.0,
+                de_esser: DeEsserParams {
+                    enabled: true,
+                    freq_hz: 6800.0,
+                    threshold: 0.05,
+                    amount: 0.70,
+                },
                 pitch: PitchShifterParams {
                     enabled: true,
                     semitones: 8.0,
                     mix: 1.0,
+                },
+                eq: VoiceEqParams {
+                    enabled: true,
+                    low_gain_db: -3.0,
+                    mid_gain_db: 2.0,
+                    high_gain_db: -1.5,
                 },
                 ..Default::default()
             },
@@ -45,20 +59,27 @@ pub fn builtin_presets() -> Vec<VoiceLabPreset> {
             id: "titan".to_string(),
             name: "Titan / Giant".to_string(),
             category: "Characters".to_string(),
-            description: "Deep -6 semitone booming voice with cavernous weight.".to_string(),
+            description: "Deep -6 semitone booming voice with sub-bass weight and cavern tail."
+                .to_string(),
             params: VoiceLabParams {
                 enabled: true,
                 dry_wet: 1.0,
                 pitch: PitchShifterParams {
                     enabled: true,
                     semitones: -6.0,
-                    mix: 1.0,
+                    mix: 0.92,
                 },
                 reverb: ReverbParams {
                     enabled: true,
                     room_size: 0.72,
                     damping: 0.55,
                     mix: 0.30,
+                },
+                eq: VoiceEqParams {
+                    enabled: true,
+                    low_gain_db: 4.5,
+                    mid_gain_db: 1.5,
+                    high_gain_db: -2.0,
                 },
                 ..Default::default()
             },
@@ -72,10 +93,16 @@ pub fn builtin_presets() -> Vec<VoiceLabPreset> {
             params: VoiceLabParams {
                 enabled: true,
                 dry_wet: 1.0,
+                de_esser: DeEsserParams {
+                    enabled: true,
+                    freq_hz: 6200.0,
+                    threshold: 0.06,
+                    amount: 0.60,
+                },
                 pitch: PitchShifterParams {
                     enabled: true,
                     semitones: -7.5,
-                    mix: 0.90,
+                    mix: 0.85,
                 },
                 ring_mod: RingModParams {
                     enabled: true,
@@ -96,6 +123,12 @@ pub fn builtin_presets() -> Vec<VoiceLabPreset> {
                     damping: 0.45,
                     mix: 0.40,
                 },
+                eq: VoiceEqParams {
+                    enabled: true,
+                    low_gain_db: 5.0,
+                    mid_gain_db: 1.0,
+                    high_gain_db: -3.0,
+                },
                 ..Default::default()
             },
         },
@@ -103,10 +136,17 @@ pub fn builtin_presets() -> Vec<VoiceLabPreset> {
             id: "anime_high".to_string(),
             name: "Anime High".to_string(),
             category: "Characters".to_string(),
-            description: "Bright +4.5 semitone vocal lift with subtle chorus shimmer.".to_string(),
+            description: "Bright +4.5 semitone vocal lift with de-esser and studio polish."
+                .to_string(),
             params: VoiceLabParams {
                 enabled: true,
                 dry_wet: 1.0,
+                de_esser: DeEsserParams {
+                    enabled: true,
+                    freq_hz: 7000.0,
+                    threshold: 0.05,
+                    amount: 0.65,
+                },
                 pitch: PitchShifterParams {
                     enabled: true,
                     semitones: 4.5,
@@ -117,7 +157,13 @@ pub fn builtin_presets() -> Vec<VoiceLabPreset> {
                     rate_hz: 1.8,
                     depth_ms: 2.5,
                     feedback: 0.20,
-                    mix: 0.25,
+                    mix: 0.20,
+                },
+                eq: VoiceEqParams {
+                    enabled: true,
+                    low_gain_db: -2.0,
+                    mid_gain_db: 2.5,
+                    high_gain_db: 2.0,
                 },
                 ..Default::default()
             },
@@ -398,6 +444,149 @@ pub fn builtin_presets() -> Vec<VoiceLabPreset> {
                     low_cut_hz: 240.0,
                     high_cut_hz: 4600.0,
                     q: 1.2,
+                },
+                ..Default::default()
+            },
+        },
+        VoiceLabPreset {
+            id: "studio_broadcast".to_string(),
+            name: "Studio Broadcast".to_string(),
+            category: "Utility".to_string(),
+            description: "Warm radio-host presence with RNNoise, de-esser, studio IR room, and 3-band EQ."
+                .to_string(),
+            params: VoiceLabParams {
+                enabled: true,
+                dry_wet: 1.0,
+                de_esser: DeEsserParams {
+                    enabled: true,
+                    freq_hz: 6800.0,
+                    threshold: 0.055,
+                    amount: 0.65,
+                },
+                convolverb: ConvolverbParams {
+                    enabled: true,
+                    ir: IrPreset::StudioRoom,
+                    mix: 0.16,
+                },
+                eq: VoiceEqParams {
+                    enabled: true,
+                    low_gain_db: 3.5,
+                    mid_gain_db: 2.0,
+                    high_gain_db: 2.5,
+                },
+                ..Default::default()
+            },
+        },
+        VoiceLabPreset {
+            id: "gender_fem".to_string(),
+            name: "Femme Voice".to_string(),
+            category: "Characters".to_string(),
+            description: "Clean +3.5 semitone WSOLA pitch + spectral formant lift and de-esser."
+                .to_string(),
+            params: VoiceLabParams {
+                enabled: true,
+                dry_wet: 1.0,
+                de_esser: DeEsserParams {
+                    enabled: true,
+                    freq_hz: 7000.0,
+                    threshold: 0.05,
+                    amount: 0.70,
+                },
+                pitch: PitchShifterParams {
+                    enabled: true,
+                    semitones: 3.5,
+                    mix: 1.0,
+                },
+                formant: FormantParams {
+                    enabled: true,
+                    shift_semitones: 2.5,
+                    mix: 0.85,
+                },
+                eq: VoiceEqParams {
+                    enabled: true,
+                    low_gain_db: -3.5,
+                    mid_gain_db: 2.5,
+                    high_gain_db: 2.0,
+                },
+                ..Default::default()
+            },
+        },
+        VoiceLabPreset {
+            id: "gender_masc".to_string(),
+            name: "Deep Masc".to_string(),
+            category: "Characters".to_string(),
+            description: "Clean -3.5 semitone WSOLA pitch + deeper spectral formant and chest warmth."
+                .to_string(),
+            params: VoiceLabParams {
+                enabled: true,
+                dry_wet: 1.0,
+                de_esser: DeEsserParams {
+                    enabled: true,
+                    freq_hz: 6400.0,
+                    threshold: 0.06,
+                    amount: 0.55,
+                },
+                pitch: PitchShifterParams {
+                    enabled: true,
+                    semitones: -3.5,
+                    mix: 1.0,
+                },
+                formant: FormantParams {
+                    enabled: true,
+                    shift_semitones: -2.5,
+                    mix: 0.85,
+                },
+                eq: VoiceEqParams {
+                    enabled: true,
+                    low_gain_db: 4.0,
+                    mid_gain_db: 1.0,
+                    high_gain_db: -1.5,
+                },
+                ..Default::default()
+            },
+        },
+        VoiceLabPreset {
+            id: "ghost_cathedral".to_string(),
+            name: "Phantom / Ghost".to_string(),
+            category: "Spaces".to_string(),
+            description: "Haunting -2 semitone whisper with cathedral IR convolution and eerie echo."
+                .to_string(),
+            params: VoiceLabParams {
+                enabled: true,
+                dry_wet: 1.0,
+                de_esser: DeEsserParams {
+                    enabled: true,
+                    freq_hz: 6500.0,
+                    threshold: 0.05,
+                    amount: 0.65,
+                },
+                pitch: PitchShifterParams {
+                    enabled: true,
+                    semitones: -2.0,
+                    mix: 0.70,
+                },
+                echo: EchoDelayParams {
+                    enabled: true,
+                    delay_ms: 210.0,
+                    feedback: 0.32,
+                    mix: 0.18,
+                },
+                reverb: ReverbParams {
+                    enabled: true,
+                    room_size: 0.88,
+                    damping: 0.40,
+                    mix: 0.32,
+                },
+                convolverb: ConvolverbParams {
+                    enabled: true,
+                    ir: IrPreset::Cathedral,
+                    mix: 0.35,
+                },
+                eq: VoiceEqParams {
+                    enabled: true,
+                    low_gain_db: -2.0,
+                    mid_gain_db: 1.5,
+                    high_gain_db: -2.5,
                 },
                 ..Default::default()
             },
