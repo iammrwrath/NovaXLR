@@ -308,7 +308,22 @@ impl AttachGoXLR for GoXLRUSB {
 
 impl ExecutableGoXLR for GoXLRUSB {
     fn perform_request(&mut self, command: Command, body: &[u8], retry: bool) -> Result<Vec<u8>> {
-        self.pause_polling.store(true, Ordering::Relaxed);
+        struct PauseGuard {
+            flag: Arc<AtomicBool>,
+            restore: bool,
+        }
+        impl Drop for PauseGuard {
+            fn drop(&mut self) {
+                if self.restore {
+                    self.flag.store(false, Ordering::Relaxed);
+                }
+            }
+        }
+        let was_paused = self.pause_polling.swap(true, Ordering::Relaxed);
+        let _pause_guard = PauseGuard {
+            flag: self.pause_polling.clone(),
+            restore: !was_paused,
+        };
 
         if command == Command::ResetCommandIndex {
             self.command_count = 0;
@@ -457,7 +472,6 @@ impl ExecutableGoXLR for GoXLRUSB {
             break;
         }
 
-        self.pause_polling.store(false, Ordering::Relaxed);
         Ok(response)
     }
 

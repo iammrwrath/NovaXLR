@@ -202,7 +202,8 @@ async fn run_application() -> Result<(), String> {
                 // Terminate the App..
                 shutdown_handle.exit(0);
             });
-            tokio::task::spawn(goxlr_utility_monitor(app.handle().clone(), url));
+            let monitor_handle = app.handle().clone();
+            tokio::task::spawn_blocking(move || goxlr_utility_monitor(monitor_handle, url));
 
             Ok(())
         })
@@ -370,7 +371,7 @@ async fn supports_activation(socket: &mut Socket<Value, Value>) -> bool {
     false
 }
 
-async fn goxlr_utility_monitor(handle: AppHandle, host: String) {
+fn goxlr_utility_monitor(handle: AppHandle, host: String) {
     println!("Spawning the Monitor.. {}", host);
 
     // Grab and Parse the URL..

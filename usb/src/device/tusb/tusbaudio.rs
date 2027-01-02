@@ -69,7 +69,12 @@ lazy_static! {
 }
 
 pub(crate) fn is_driver_installed() -> bool {
-    PathBuf::from(locate_library()).exists()
+    use std::sync::OnceLock;
+    static AVAILABLE: OnceLock<bool> = OnceLock::new();
+    *AVAILABLE.get_or_init(|| {
+        let path = locate_library();
+        PathBuf::from(&path).exists() && unsafe { Library::new(path.as_str()).is_ok() }
+    })
 }
 
 fn locate_library() -> String {
