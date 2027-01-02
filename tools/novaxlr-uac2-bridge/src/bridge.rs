@@ -160,8 +160,8 @@ pub fn run_playback_bridge(
             in_cfg.sample_rate().0
         );
 
-        // ~100ms stereo f32 ring buffer at 48 kHz
-        let rb = HeapRb::<f32>::new(4800 * 2);
+        // ~100ms stereo [L, R] frame ring buffer at 48 kHz (atomic stereo frames prevent L/R swaps)
+        let rb = HeapRb::<[f32; 2]>::new(4800);
         let (mut prod, cons) = rb.split();
 
         let in_stream_cfg: cpal::StreamConfig = in_cfg.into();
@@ -170,13 +170,11 @@ pub fn run_playback_bridge(
             move |data: &[f32], _| {
                 if in_ch >= 2 {
                     for frame in data.chunks_exact(in_ch) {
-                        let _ = prod.try_push(frame[0]);
-                        let _ = prod.try_push(frame[1]);
+                        let _ = prod.try_push([frame[0], frame[1]]);
                     }
                 } else {
                     for &sample in data {
-                        let _ = prod.try_push(sample);
-                        let _ = prod.try_push(sample);
+                        let _ = prod.try_push([sample, sample]);
                     }
                 }
             },
@@ -189,21 +187,21 @@ pub fn run_playback_bridge(
         consumers.push((pair, cons));
     }
 
+    let mut scratch = Vec::with_capacity(4800 * 2);
     let out_stream = output_device.build_output_stream(
         &stream_cfg,
         move |data: &mut [f32], _| {
             data.fill(0.0);
             let frames = data.len() / out_channels;
-            let mut scratch = vec![0.0_f32; frames * 2];
+            scratch.resize(frames * 2, 0.0);
 
             for (pair, cons) in &mut consumers {
                 scratch.fill(0.0);
-                let mut idx = 0;
-                while idx < scratch.len() {
+                for f in 0..frames {
                     match cons.try_pop() {
-                        Some(s) => {
-                            scratch[idx] = s;
-                            idx += 1;
+                        Some([l, r]) => {
+                            scratch[f * 2] = l;
+                            scratch[f * 2 + 1] = r;
                         }
                         None => break,
                     }
@@ -304,7 +302,7 @@ pub fn run_capture_bridge(
             out_cfg.sample_rate().0
         );
 
-        let rb = HeapRb::<f32>::new(4800 * 2);
+        let rb = HeapRb::<[f32; 2]>::new(4800);
         let (prod, mut cons) = rb.split();
 
         let out_stream_cfg: cpal::StreamConfig = out_cfg.into();
@@ -313,8 +311,7 @@ pub fn run_capture_bridge(
             move |data: &mut [f32], _| {
                 data.fill(0.0);
                 for frame in data.chunks_exact_mut(out_ch) {
-                    let l = cons.try_pop().unwrap_or(0.0);
-                    let r = cons.try_pop().unwrap_or(0.0);
+                    let [l, r] = cons.try_pop().unwrap_or([0.0, 0.0]);
                     if out_ch >= 2 {
                         frame[0] = l;
                         frame[1] = r;
@@ -332,16 +329,17 @@ pub fn run_capture_bridge(
         producers.push((pair, prod));
     }
 
+    let mut stereo_scratch = Vec::with_capacity(4800 * 2);
     let in_stream = input_device.build_input_stream(
         &in_stream_cfg,
         move |data: &[f32], _| {
             let frames = data.len() / in_channels;
-            let mut stereo_scratch = vec![0.0_f32; frames * 2];
+            stereo_scratch.resize(frames * 2, 0.0);
 
             for (pair, prod) in &mut producers {
                 extract_stereo_from_multichannel(data, in_channels, &mut stereo_scratch, *pair);
-                for &sample in &stereo_scratch {
-                    let _ = prod.try_push(sample);
+                for &stereo in stereo_scratch.as_chunks::<2>().0 {
+                    let _ = prod.try_push(stereo);
                 }
             }
         },

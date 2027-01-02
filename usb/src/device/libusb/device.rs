@@ -199,7 +199,11 @@ impl AttachGoXLR for GoXLRUSB {
             if device_is_claimed {
                 goxlr.handle.release_interface(0)?;
             }
-            goxlr.handle.set_auto_detach_kernel_driver(true)?;
+            if let Err(err) = goxlr.handle.set_auto_detach_kernel_driver(true)
+                && err != rusb::Error::NotSupported
+            {
+                return Err(err.into());
+            }
 
             if goxlr.handle.claim_interface(0).is_err() {
                 return Err(anyhow!("Unable to Claim Device"));
