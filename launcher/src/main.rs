@@ -102,7 +102,9 @@ fn launch_daemon() -> Result<()> {
             command.current_dir(parent);
         }
 
-        command.spawn().expect("Unable to Launch Child Process");
+        command
+            .spawn()
+            .map_err(|e| anyhow::anyhow!("Unable to Launch Child Process: {e}"))?;
         exit(0);
     }
 

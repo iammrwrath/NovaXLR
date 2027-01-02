@@ -86,7 +86,13 @@ impl MuteChat {
             }
 
             if attr.name == "coughButtonMuteSourceSelection" {
-                self.cough_mute_source = MuteFunction::from_usize(attr.value.parse()?);
+                let idx: usize = attr.value.parse()?;
+                if idx >= MuteFunction::LENGTH {
+                    return Err(ParseError::ExpectedEnum(
+                        strum::ParseError::VariantNotFound,
+                    ));
+                }
+                self.cough_mute_source = MuteFunction::from_usize(idx);
                 continue;
             }
 

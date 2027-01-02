@@ -41,6 +41,17 @@ export class Websocket {
     #command_index = 0;
 
     connect() {
+        if (this.#websocket !== undefined) {
+            try {
+                this.#websocket.onclose = null;
+                this.#websocket.onmessage = null;
+                this.#websocket.onerror = null;
+                this.#websocket.close();
+            } catch (_) {
+                // Ignore close errors on stale socket
+            }
+            this.#websocket = undefined;
+        }
         this.#websocket = new WebSocket(getWebsocketAddress());
 
         let self = this;

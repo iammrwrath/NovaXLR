@@ -105,7 +105,7 @@ export const store = reactive({
     },
 
     getVersion() {
-        return this.status.config.daemon_version;
+        return this.status?.config?.daemon_version;
     },
 
     getDeviceCount() {

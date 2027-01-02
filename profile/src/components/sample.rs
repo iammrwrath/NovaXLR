@@ -101,11 +101,19 @@ impl SampleBase {
 
         // Pull out any 'extra' attributes which may be useful..
         if let Some(value) = map.get("playbackMode") {
-            sample_stack.playback_mode = Some(PlaybackMode::from_usize(value.parse::<usize>()?));
+            let idx = value.parse::<usize>()?;
+            if idx >= PlaybackMode::LENGTH {
+                anyhow::bail!("Invalid playbackMode index: {}", idx);
+            }
+            sample_stack.playback_mode = Some(PlaybackMode::from_usize(idx));
         }
 
         if let Some(value) = map.get("playOrder") {
-            sample_stack.play_order = Some(PlayOrder::from_usize(value.parse::<usize>()?));
+            let idx = value.parse::<usize>()?;
+            if idx >= PlayOrder::LENGTH {
+                anyhow::bail!("Invalid playOrder index: {}", idx);
+            }
+            sample_stack.play_order = Some(PlayOrder::from_usize(idx));
         }
 
         // Ok, somewhere in here we should have a key that tells us how many tracks are configured..

@@ -107,9 +107,9 @@ fn load_grayscale_image(path: PathBuf) -> Result<DynamicImage> {
     let img = if width > max_dimension || height > max_dimension {
         let ratio = width as f32 / height as f32;
         let (new_width, new_height) = if width > height {
-            (max_dimension, (max_dimension as f32 / ratio) as u32)
+            (max_dimension, ((max_dimension as f32 / ratio) as u32).max(1))
         } else {
-            ((max_dimension as f32 * ratio) as u32, max_dimension)
+            (((max_dimension as f32 * ratio) as u32).max(1), max_dimension)
         };
 
         img.resize(new_width, new_height, FilterType::CatmullRom)
@@ -228,8 +228,8 @@ fn to_goxlr(img: GrayImage, invert: bool) -> Result<[u8; 1024]> {
     let mut bytes: [u8; 1024] = [base; 1024];
     let white = Luma::from([255_u8]);
 
-    for x in 0..img.width() - 1 {
-        for y in 0..img.height() - 1 {
+    for x in 0..img.width() {
+        for y in 0..img.height() {
             if img.get_pixel(x, y) != &white {
                 let byte = ((128 * (y / 8)) + x) as usize;
                 let bit = y % 8;

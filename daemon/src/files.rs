@@ -159,17 +159,21 @@ impl FileManager {
             let format = format!("{}/**/*.{}", path.to_string_lossy(), extension);
             let files = glob(format.as_str());
             if let Ok(files) = files {
-                files.for_each(|f| paths.push(f.unwrap()));
+                paths.extend(files.filter_map(Result::ok));
             }
         }
 
         let mut map: BTreeMap<String, String> = BTreeMap::new();
         // Ok, we need to split stuff up..
         for file_path in paths {
-            map.insert(
-                file_path.to_string_lossy()[path.to_string_lossy().len() + 1..].to_string(),
-                file_path.file_name().unwrap().to_string_lossy().to_string(),
-            );
+            if let Ok(rel) = file_path.strip_prefix(&path)
+                && let Some(file_name) = file_path.file_name()
+            {
+                map.insert(
+                    rel.to_string_lossy().into_owned(),
+                    file_name.to_string_lossy().into_owned(),
+                );
+            }
         }
         map
     }
@@ -355,9 +359,9 @@ pub fn find_file_in_path(path: PathBuf, file: PathBuf) -> Option<PathBuf> {
     let format = format!("{}/**/{}", path.to_string_lossy(), file.to_string_lossy());
     let files = glob(format.as_str());
     if let Ok(files) = files
-        && let Some(file) = files.into_iter().next()
+        && let Some(file) = files.into_iter().filter_map(Result::ok).next()
     {
-        return Some(file.unwrap());
+        return Some(file);
     }
 
     None

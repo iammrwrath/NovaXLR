@@ -119,13 +119,14 @@ async fn run_application() -> Result<(), String> {
             let global_window = app.handle().clone();
             app.listen_any(SHOW_EVENT_NAME, move |_| {
                 // Do anything and everything to make sure this Window is visible and focused!
-                let window = global_window.get_webview_window(WINDOW_NAME).unwrap();
-                let _ = window.set_decorations(false);
-                let _ = window.set_resizable(true);
-                let _ = window.set_maximizable(true);
-                let _ = window.show();
-                let _ = window.unminimize();
-                let _ = window.set_focus();
+                if let Some(window) = global_window.get_webview_window(WINDOW_NAME) {
+                    let _ = window.set_decorations(false);
+                    let _ = window.set_resizable(true);
+                    let _ = window.set_maximizable(true);
+                    let _ = window.show();
+                    let _ = window.unminimize();
+                    let _ = window.set_focus();
+                }
 
                 #[cfg(target_os = "macos")]
                 {
@@ -142,8 +143,9 @@ async fn run_application() -> Result<(), String> {
 
             let hide_handle = app.handle().clone();
             app.listen_any(HIDE_EVENT_NAME, move |_| {
-                let window = hide_handle.get_webview_window(WINDOW_NAME).unwrap();
-                window.hide().unwrap();
+                if let Some(window) = hide_handle.get_webview_window(WINDOW_NAME) {
+                    let _ = window.hide();
+                }
                 #[cfg(target_os = "macos")]
                 {
                     match macos::MainThreadMarker::new() {
@@ -206,7 +208,7 @@ async fn run_application() -> Result<(), String> {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                window.hide().unwrap();
+                let _ = window.hide();
                 api.prevent_close();
                 #[cfg(target_os = "macos")]
                 {

@@ -188,6 +188,11 @@ impl AttachGoXLR for GoXLRUSB {
 
         // Resets the state of the device (unconfirmed - Might just be the command id counter)
         let result = goxlr.write_control(1, 0, 0, &[]);
+        if let Err(err) = result
+            && err != Pipe
+        {
+            return Err(err.into());
+        }
 
         if result == Err(Pipe) {
             // The GoXLR is not initialised, we need to fix that..
@@ -217,14 +222,17 @@ impl AttachGoXLR for GoXLRUSB {
             goxlr.write_class_control(1, 0x0100, 0x2900, &[0x80, 0xbb, 0x00, 0x00])?;
 
             // Reset the device, so ALSA can pick it up again (WinUSB returns NotSupported)..
-            if let Err(err) = goxlr.handle.reset()
-                && err != rusb::Error::NotSupported
-            {
-                return Err(err.into());
-            }
+            let did_reset = match goxlr.handle.reset() {
+                Ok(()) => true,
+                Err(rusb::Error::NotSupported) => false,
+                Err(err) => return Err(err.into()),
+            };
 
-            // Now release the interface, so ALSA doesn't catch it mid reset..
-            goxlr.handle.release_interface(0)?;
+            // Release the interface after reset on Linux/macOS so ALSA can reattach;
+            // on Windows WinUSB (where reset is NotSupported), keep interface 0 claimed.
+            if did_reset {
+                goxlr.handle.release_interface(0)?;
+            }
 
             // Reattempt the reset..
             goxlr.write_control(1, 0, 0, &[])?;

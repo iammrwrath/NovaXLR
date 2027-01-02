@@ -63,6 +63,7 @@ function connectDaemon() {
     daemonConnected = false;
     daemonStatus = null;
     daemonSerial = null;
+    pendingRequests.clear();
     updateAllActions();
     setTimeout(connectDaemon, 2000);
   };
@@ -84,7 +85,10 @@ function applyDaemonPatch(patches) {
   if (!daemonStatus) return;
   for (const patch of patches) {
     try {
-      const parts = patch.path.split("/").filter(p => p.length > 0);
+      const parts = patch.path
+        .split("/")
+        .filter(p => p.length > 0)
+        .map(p => p.replace(/~1/g, "/").replace(/~0/g, "~"));
       let target = daemonStatus;
       for (let i = 0; i < parts.length - 1; i++) {
         if (!target[parts[i]]) target[parts[i]] = {};
@@ -92,9 +96,21 @@ function applyDaemonPatch(patches) {
       }
       const last = parts[parts.length - 1];
       if (patch.op === "replace" || patch.op === "add") {
-        target[last] = patch.value;
+        if (Array.isArray(target) && patch.op === "add") {
+          if (last === "-") {
+            target.push(patch.value);
+          } else {
+            target.splice(Number(last), 0, patch.value);
+          }
+        } else {
+          target[last] = patch.value;
+        }
       } else if (patch.op === "remove") {
-        delete target[last];
+        if (Array.isArray(target)) {
+          target.splice(Number(last), 1);
+        } else {
+          delete target[last];
+        }
       }
     } catch (e) {
       console.warn("Patch error:", e);

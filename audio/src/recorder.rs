@@ -165,6 +165,7 @@ impl BufferedRecorder {
 
                         // Clear the Buffer
                         self.buffer.clear();
+                        continue;
                     }
                 }
             }
@@ -199,8 +200,9 @@ impl BufferedRecorder {
                 }
 
                 // If we get here, nothing has stopped us, tear down the audio handler, and sleep..
-                input.unwrap().flush();
-                input = None;
+                if let Some(mut active_input) = input.take() {
+                    active_input.flush();
+                }
                 self.is_ready.store(false, Ordering::Relaxed);
                 self.buffer.clear();
             }

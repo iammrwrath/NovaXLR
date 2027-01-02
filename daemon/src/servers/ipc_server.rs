@@ -89,12 +89,19 @@ pub async fn spawn_ipc_server(
     debug!("Running IPC Server..");
     loop {
         tokio::select! {
-            Ok(connection) = listener.accept() => {
-                let socket = Socket::new(connection);
-                let usb_tx = usb_tx.clone();
-                tokio::spawn(async move {
-                    handle_connection(socket, usb_tx).await;
-                });
+            res = listener.accept() => {
+                match res {
+                    Ok(connection) => {
+                        let socket = Socket::new(connection);
+                        let usb_tx = usb_tx.clone();
+                        tokio::spawn(async move {
+                            handle_connection(socket, usb_tx).await;
+                        });
+                    }
+                    Err(e) => {
+                        warn!("IPC accept error: {}", e);
+                    }
+                }
             }
             () = shutdown_signal.recv() => {
                 if !cfg!(windows) {
